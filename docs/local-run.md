@@ -1,5 +1,7 @@
 # 로컬 체인 실행 기록
 
+이 기록은 첫 판 코드(커밋 `31da080`, 프로그램 주소 `2vGg…PQH9`)로 돌린 것이다. 그 뒤 보강한 코드의 devnet 실행은 `docs/devnet.md`에 있다.
+
 `solana-test-validator`에 이 프로그램(빌드 결과 그대로)과 devnet의 Squads v4 프로그램(`SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf`, 설정 계정 포함)을 복제해 올리고 스크립트를 돌린 출력이다. 시험용 USDC mint를 만들어 허용 목록에 넣었다. 지급 가능일은 기획안의 12월 31일 대신 실행 시각 30초 뒤로 두었다. 각 실행의 트랜잭션 서명은 `.keys/runs/`에 남지만 로컬 체인이라 저장소에는 넣지 않는다.
 
 키 교체는 24시간을 기다려야 해서, 장면 2의 뒷부분(교체 확정, 양사 해제, 새 키로 지급)과 Squads로 하는 교체 확정은 로컬 체인에서 돌리지 않았다. 이 부분은 `cargo test`의 `scene2_leaked_payer_key`가 시계를 옮겨 확인한다.

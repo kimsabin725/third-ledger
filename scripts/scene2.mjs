@@ -82,6 +82,14 @@ const [ix4] = await payAs(ctx, leaked, "R-1", a1);
 await send("pay R-1 → A-1", ix4, [leaked]);
 console.log(`  A사 수취 ${fmt(await balance(a1))} / 공격자 수취 ${fmt(await balance(thiefAcct))}`);
 
+step("변형", "명세 서명 키까지 털려 다음 달 명세에 공격자 계정을 넣는 경우");
+const DEC = 202612, decSettlement = settlementPda(pair, DEC);
+await send("open_settlement 2026-12 (B사 서명 키)", await m.openSettlement(DEC).accountsPartial({ signer: k.bSigner.publicKey, pair, settlement: decSettlement }).instruction(), [k.bSigner]);
+reject(await send("propose_statement 12월 v1 → 공격자 계정", await m.proposeStatement(1, [{ note: note.운임, approved: usdc(1_000), held: bn(0) }], thiefAcct, bn(payableAt), { usdcOnly: {} }, h).accountsPartial({
+  signer: k.bSigner.publicKey, pair, settlement: decSettlement, version: versionPda(decSettlement, 1),
+}).instruction(), [k.bSigner], { expectFail: true }));
+
+
 step(5, "보관업자 긴급 정지 → B사 Squads로 송금 키 교체(24시간 대기, 정지 중)");
 await send("pause (보관업자)", await m.pause().accountsPartial({ signer: k.custodian.publicKey, pair }).instruction(), [k.custodian]);
 const [ix5] = await payAs(ctx, leaked, "R-2", a1);
@@ -90,13 +98,6 @@ const newPayer = Keypair.generate();
 await fund([newPayer.publicKey], 0.01);
 await send("propose_rotation (B사 송금 키 → 새 키)", await m.proposeRotation({ payer: {} }, newPayer.publicKey).accountsPartial({ authority: k.B.publicKey, pair }).instruction(), [k.B]);
 reject(await send("confirm_rotation (대기 전)", await m.confirmRotation(true).accountsPartial({ authority: k.B.publicKey, pair }).instruction(), [k.B], { expectFail: true }));
-
-step("변형", "명세 서명 키까지 털려 다음 달 명세에 공격자 계정을 넣는 경우");
-const DEC = 202612, decSettlement = settlementPda(pair, DEC);
-await send("open_settlement 2026-12 (B사 서명 키)", await m.openSettlement(DEC).accountsPartial({ signer: k.bSigner.publicKey, pair, settlement: decSettlement }).instruction(), [k.bSigner]);
-reject(await send("propose_statement 12월 v1 → 공격자 계정", await m.proposeStatement(1, [{ note: note.운임, approved: usdc(1_000), held: bn(0) }], thiefAcct, bn(payableAt), { usdcOnly: {} }, h).accountsPartial({
-  signer: k.bSigner.publicKey, pair, settlement: decSettlement, version: versionPda(decSettlement, 1),
-}).instruction(), [k.bSigner], { expectFail: true }));
 
 const keys = Object.fromEntries(Object.entries({ ...k, newPayer }).map(([n, x]) => [n, Array.from(x.secretKey)]));
 const stateFile = path.join(KEYS, `scene2-${ctx.run}.json`);
