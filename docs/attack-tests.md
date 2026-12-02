@@ -21,7 +21,7 @@
 | T11 | 채권자 서명자 한 명만으로 수취 계정 변경, 대기 전 실행 | 거절 | 10 | 통과 | `CreditorTwoSignersRequired`, `PayeeChangeWaiting` |
 | T12 | 긴급 정지 중 지급, 한 회사만으로 정지 해제 | 거절 | 13 | 통과 | `Paused`, `ResumeNeedsBothCompanies` |
 | T13 | 유출된 명세 서명 키의 의심 기간 명세를 재서명 없이 집행 | 거절 | 13 | 통과 (새 키로 재서명한 뒤에는 집행) | `SuspectStatementNeedsResign` |
-| T14 | 명세에 든 debit note로 개별 지급 | 거절 | 6 | 통과 | `NoteInStatement`, 다른 정산 건 명세에 넣으면 `NoteAlreadyUsed` |
+| T14 | 명세에 든 debit note로 개별 지급 | 거절 | 6 | 통과 | `NoteInStatement`, 다른 정산 건 명세에 넣으면 `NoteAlreadyUsed`, 수납 기록 시도는 `NoteNotCollectedKind` |
 | T15 | 대신 받은 돈을 기록된 수납액보다 많이 송금 | 거절 | 8 | 통과 | `ExceedsCollected` |
 | T16 | 미식별 입금을 지급 가능액으로 사용 | 거절 | 9 | 통과 | `InsufficientIdentifiedFunds` |
 | T17 | 다른 mint 토큰으로 지급, 같은 계정을 두 번 넘겨 잔액 이중 차감 | 거절 | 구조 검증 | 통과 | `MintNotAllowed`, `ConstraintTokenMint`, `ConstraintDuplicateMutableAccount` |
@@ -46,10 +46,14 @@
 | X02 | 정지가 72시간 뒤 풀린 다음 다시 정지를 걸어 의심 기간의 시작점을 뒤로 미룸 | 의심 기간은 처음 정지 시각 기준 | 13 | 통과 | `SuspectStatementNeedsResign` |
 | X03 | 대신 받은 돈 송금으로 명세 지급분을 끌어 쓰거나, 명세 지급으로 대신 받은 돈을 끌어 씀 | 거절 | 8, 9 | 통과 | `InsufficientIdentifiedFunds` |
 | X04 | 채무자 회수 계정으로 채무자 소유가 아닌 계정을 등록 | 거절 | 11 | 통과 | `ConstraintTokenOwner` |
+| X05 | 채권자 서명자 A의 키가 샜는데 B만 교체하고 A 유출로 재개, 옛 A 키로 의심 기간 명세 재서명 | 거절 (지정한 키가 교체돼야 재개, 새 키만 재서명) | 13 | 통과 | `LeakedKeyNotRotated`, 옛 키 재서명은 `Unauthorized`, 재서명 전 지급은 `SuspectStatementNeedsResign` |
+| X06 | 정지 중(72시간이 지나 저절로 풀린 뒤 포함) 유출됐을 수 있는 키로 명세 제안·서명 | 양사 해제 전까지 거절 | 13 | 통과 | `StatementsFrozenUntilResume` |
+| X07 | 정지가 해제 없이 72시간 뒤 풀린 다음, 정지 전 7일 안에 서명된 명세로 지급 | 양사 해제 전까지 거절 (그 전에 서명된 명세는 지급) | 13 | 통과 | `SuspectStatementNeedsResign` |
+| X08 | 채무자 서명 키 하나로 대신 받은 돈 수납을 기록해 근거 없는 송금을 엶, 정지 중 기록 | 거절 (서명 키 + 결재자 키) | 8 | 통과 | `Unauthorized`, `Paused` |
 
 T27에는 만료된 정지를 같은 사람이 다시 거는 경우(`PauseExtensionNeedsOtherSigner`)를, T13에는 유출된 명세 서명 키를 교체하기 전에 재개하는 경우(`LeakedKeyNotRotated`)를 더했다.
 
-검사를 하나씩 지운 프로그램으로 테스트를 다시 돌려, 서명 내용 대조(X01), 정지 재설정(T27, X02), 키 교체 전 재개(T13), 자금 칸 분리(X03 두 곳), 구버전 지시(T04), 지급 가능일(T01), 수취 계정(T03), 지시 1회 집행(T06)이 각각 해당 테스트에서 실패하는 것을 확인했다.
+검사를 하나씩 지운 프로그램으로 테스트를 다시 돌려, 서명 내용 대조(X01), 정지 재설정(T27, X02), 키 교체 전 재개(T13), 자금 칸 분리(X03 두 곳), 구버전 지시(T04), 지급 가능일(T01), 수취 계정(T03), 지시 1회 집행(T06), 채권자 재서명 키(X05), 정지 중 명세 동결(X06), 만료된 정지의 의심 기간(X07, 양사 검사를 함께 지웠을 때), 수납 기록 2인(X08)이 각각 해당 테스트에서 실패하는 것을 확인했다. 이 변형 시험은 로컬에서 손으로 돌렸고, 패치와 출력은 저장소에 넣지 않았다.
 
 T23은 LiteSVM에서 업그레이드 권한을 없앤 상태를 만들어 시험했다. devnet 배포본은 업그레이드 권한을 없앴고(`docs/devnet.md`), 그 뒤 재배포 시도는 CLI 단계에서 막힌다.
 
@@ -70,6 +74,6 @@ T23은 LiteSVM에서 업그레이드 권한을 없앤 상태를 만들어 시험
 | 11 | `inv11_debtor_withdraws_only_excess` |
 | 12 | `inv12_each_company_rotates_its_own_keys_after_24h` |
 | 13 | `inv13_pause_lasts_72h_extension_and_both_company_resume` |
-| 14 | `inv14_initialize_requires_upgrade_authority` |
+| 14 | `inv14_initialize_requires_upgrade_authority` (업그레이드 권한자가 아닌 키의 초기화 거절 포함. 배포본의 업그레이드 불가는 T23과 `docs/devnet.md`) |
 
 장면 1·2는 `scene1_statement_correction_on_handover_day`, `scene2_leaked_payer_key`, `scene2_variant_leaked_statement_key_cannot_redirect`에서 표의 숫자를 그대로 확인한다. 장면 1 끝에서 금고 출금 1,300 = 정산 건 누적 지급 1,300 = 화물별 배분 합계 1,300 = A사 수취 1,300이다.

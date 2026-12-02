@@ -136,4 +136,6 @@ pub enum ErrorCode {
     LeakedKeyNotRotated,
     #[msg("refund account must be the debtor's own and not the vault")]
     BadRefundAccount,
+    #[msg("statements cannot be proposed or signed until both companies resume")]
+    StatementsFrozenUntilResume,
 }

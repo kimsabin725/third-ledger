@@ -311,6 +311,8 @@ pub fn handle_propose_statement(
 ) -> Result<()> {
     let pair = &ctx.accounts.pair;
     let s = &ctx.accounts.settlement;
+    // 불변식 13: 정지가 해제되기 전에는 유출됐을 수 있는 키의 서명을 받지 않는다
+    require!(pair.paused_at == 0, ErrorCode::StatementsFrozenUntilResume);
     require!(number == s.current_version.checked_add(1).ok_or(error!(ErrorCode::Overflow))?, ErrorCode::BadVersionNumber);
     let fresh = ctx.accounts.version.settlement == Pubkey::default();
     require!(fresh || ctx.accounts.version.status == VersionStatus::Proposed, ErrorCode::NotProposed);
@@ -372,6 +374,7 @@ pub struct SignStatement<'info> {
 
 pub fn handle_sign_statement<'info>(ctx: Context<'info, SignStatement<'info>>, number: u16, terms: SignedTerms) -> Result<()> {
     let t = now()?;
+    require!(ctx.accounts.pair.paused_at == 0, ErrorCode::StatementsFrozenUntilResume);
     let signer = ctx.accounts.signer.key();
     let debtor_side = signer == ctx.accounts.pair.debtor_roles.signer;
     let pair_key = ctx.accounts.pair.key();
@@ -451,15 +454,19 @@ pub struct ResignStatement<'info> {
 
 pub fn handle_resign_statement(ctx: Context<ResignStatement>) -> Result<()> {
     let p = &ctx.accounts.pair;
+    require!(p.paused_at == 0, ErrorCode::StatementsFrozenUntilResume);
     let k = ctx.accounts.signer.key();
     let t = now()?;
     let v = &mut ctx.accounts.version;
     require!(v.status != VersionStatus::Closed, ErrorCode::NotProposed);
     if k == p.debtor_roles.signer {
         require!(v.debtor_signed_at != 0 && p.debtor_suspect(v.debtor_signed_at), ErrorCode::NothingToResign);
+        // 불변식 13: 재서명은 정지 뒤 교체된 새 키로만
+        require!(k != p.pause_debtor_signer, ErrorCode::LeakedKeyNotRotated);
         v.debtor_signed_at = t;
     } else if p.is_creditor_signer(&k) {
         require!(v.creditor_signed_at != 0 && p.creditor_suspect(v.creditor_signed_at), ErrorCode::NothingToResign);
+        require!(k != p.pause_creditor_a && k != p.pause_creditor_b, ErrorCode::LeakedKeyNotRotated);
         v.creditor_signed_at = t;
     } else {
         return err!(ErrorCode::Unauthorized);
@@ -651,6 +658,8 @@ pub fn handle_pay(ctx: Context<Pay>) -> Result<()> {
 pub struct RecordCollection<'info> {
     #[account(constraint = signer.key() == pair.debtor_roles.signer @ ErrorCode::Unauthorized)]
     pub signer: Signer<'info>,
+    #[account(constraint = approver.key() == pair.debtor_roles.approver @ ErrorCode::Unauthorized)]
+    pub approver: Signer<'info>,
     #[account(mut)]
     pub pair: Account<'info, Pair>,
     #[account(mut, has_one = pair @ ErrorCode::NoteWrongPair)]
@@ -659,6 +668,7 @@ pub struct RecordCollection<'info> {
 
 pub fn handle_record_collection(ctx: Context<RecordCollection>, amount: u64) -> Result<()> {
     require!(amount > 0, ErrorCode::ZeroAmount);
+    require!(!ctx.accounts.pair.is_paused(now()?), ErrorCode::Paused);
     let n = &mut ctx.accounts.note;
     require!(n.kind == NoteKind::Collected, ErrorCode::NoteNotCollectedKind);
     let c = add(n.collected, amount)?;
@@ -931,8 +941,12 @@ pub fn handle_resume(ctx: Context<Resume>, scope: ResumeScope) -> Result<()> {
             p.debtor_suspect_from = if had { p.debtor_suspect_from.min(from) } else { from };
             p.debtor_suspect_to = if had { p.debtor_suspect_to.max(to) } else { to };
         }
-        ResumeScope::CreditorStatementKey => {
-            let rotated = p.creditor_roles.signer_a != p.pause_creditor_a || p.creditor_roles.signer_b != p.pause_creditor_b;
+        ResumeScope::CreditorSignerAKey | ResumeScope::CreditorSignerBKey => {
+            let rotated = if scope == ResumeScope::CreditorSignerAKey {
+                p.creditor_roles.signer_a != p.pause_creditor_a
+            } else {
+                p.creditor_roles.signer_b != p.pause_creditor_b
+            };
             require!(rotated, ErrorCode::LeakedKeyNotRotated);
             let had = p.creditor_suspect_to != 0;
             p.creditor_suspect_from = if had { p.creditor_suspect_from.min(from) } else { from };

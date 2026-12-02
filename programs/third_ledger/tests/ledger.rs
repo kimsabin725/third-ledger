@@ -533,12 +533,20 @@ impl Env {
     }
 
     fn record_collection(&mut self, note: Pubkey, amount: u64) -> Result<(), String> {
-        let d = self.d_signer.insecure_clone();
+        let (d, ap) = (self.d_signer.insecure_clone(), self.approver.insecure_clone());
+        self.record_collection_as(&d, &ap, note, amount)
+    }
+
+    fn record_collection_as(&mut self, d: &Keypair, ap: &Keypair, note: Pubkey, amount: u64) -> Result<(), String> {
         let ix = self.ix(
             third_ledger::instruction::RecordCollection { amount },
-            third_ledger::accounts::RecordCollection { signer: d.pubkey(), pair: self.pair, note },
+            third_ledger::accounts::RecordCollection { signer: d.pubkey(), approver: ap.pubkey(), pair: self.pair, note },
         );
-        self.send(&[ix], &[&d])
+        if d.pubkey() == ap.pubkey() {
+            self.send(&[ix], &[d])
+        } else {
+            self.send(&[ix], &[d, ap])
+        }
     }
 
     fn remit(&mut self, note: Pubkey, amount: u64) -> Result<(), String> {
@@ -925,9 +933,33 @@ fn inv13_pause_lasts_72h_extension_and_both_company_resume() {
 
 #[test]
 fn inv14_initialize_requires_upgrade_authority() {
-    let e = Env::new();
+    let mut e = Env::new();
     let c: Config = e.load(&e.config);
     assert_eq!(c.usdc_mint, e.usdc);
+    let mut empty = e.svm.get_account(&e.config).unwrap();
+    empty.lamports = 0;
+    empty.data = vec![];
+    empty.owner = system_program::ID;
+    e.svm.set_account(e.config, empty).unwrap();
+    let (stranger, _) = e.attacker();
+    let init = |e: &Env, who: &Keypair| {
+        e.ix(
+            third_ledger::instruction::Initialize {},
+            third_ledger::accounts::Initialize {
+                authority: who.pubkey(),
+                program: e.pid,
+                program_data: programdata(&e.pid),
+                config: e.config,
+                usdc_mint: e.usdc,
+                system_program: system_program::ID,
+            },
+        )
+    };
+    let ix = init(&e, &stranger);
+    expect_err(e.send(&[ix], &[&stranger]), "NotUpgradeAuthority");
+    let d = e.deployer.insecure_clone();
+    let ix = init(&e, &d);
+    e.send(&[ix], &[&d]).unwrap();
 }
 
 
@@ -1124,7 +1156,7 @@ fn t13_suspect_window_statement_needs_resign() {
 fn t14_note_in_statement_cannot_be_paid_individually() {
     let mut e = Env::new();
     let (freight, _, _) = e.november();
-    e.record_collection(freight, 1 * U).map(|_| ()).unwrap_err();
+    expect_err(e.record_collection(freight, 1 * U), "NoteNotCollectedKind");
     expect_err(e.remit(freight, 100 * U), "NoteInStatement");
     let other = e.note("DN-2", 500 * U);
     e.open(DEC).unwrap();
@@ -1427,4 +1459,89 @@ fn x04_refund_account_must_be_debtor_owned() {
         },
     );
     expect_err(e.send(&[ix], &[&debtor]), "ConstraintTokenOwner");
+}
+
+#[test]
+fn x05_leaked_creditor_key_cannot_resign_its_own_statement() {
+    let mut e = Env::new();
+    let n = e.note("DN-1201", 900 * U);
+    e.open(DEC).unwrap();
+    e.deposit(900 * U).unwrap();
+    let (d, a) = (e.d_signer.insecure_clone(), e.c_a.insecure_clone());
+    e.set_time(DEC31 - 2 * 86_400);
+    e.propose(&a, DEC, 1, &[(n, 900 * U)], DEC31).unwrap();
+    e.sign(&d, DEC, 1).unwrap();
+    e.set_time(DEC31);
+    e.instruct(DEC, "R-1", 900 * U, &[(n, 900 * U)]);
+    let custodian = e.custodian.insecure_clone();
+    e.pause_as(&custodian).unwrap();
+    let creditor = e.creditor.insecure_clone();
+    let (new_b, new_a) = (Keypair::new(), Keypair::new());
+    e.svm.airdrop(&new_b.pubkey(), 1_000_000_000).unwrap();
+    e.svm.airdrop(&new_a.pubkey(), 1_000_000_000).unwrap();
+    e.rotate_as(&creditor, Role::CreditorSignerB, new_b.pubkey()).unwrap();
+    e.warp(ROTATION_WAIT);
+    e.confirm_rotation_as(&creditor, false).unwrap();
+    expect_err(e.resume_as(&d, &new_b, ResumeScope::CreditorSignerAKey), "LeakedKeyNotRotated");
+    e.rotate_as(&creditor, Role::CreditorSignerA, new_a.pubkey()).unwrap();
+    e.warp(ROTATION_WAIT);
+    e.confirm_rotation_as(&creditor, false).unwrap();
+    e.resume_as(&d, &new_b, ResumeScope::CreditorSignerAKey).unwrap();
+    expect_err(e.pay(DEC, "R-1"), "SuspectStatementNeedsResign");
+    expect_err(e.resign_as(&a, DEC, 1), "Unauthorized");
+    e.resign_as(&new_a, DEC, 1).unwrap();
+    e.pay(DEC, "R-1").unwrap();
+}
+
+#[test]
+fn x06_no_statement_signing_until_both_companies_resume() {
+    let mut e = Env::new();
+    let n = e.note("DN-1201", 900 * U);
+    e.open(DEC).unwrap();
+    let (d, a) = (e.d_signer.insecure_clone(), e.c_a.insecure_clone());
+    e.propose(&a, DEC, 1, &[(n, 900 * U)], DEC31).unwrap();
+    let custodian = e.custodian.insecure_clone();
+    e.pause_as(&custodian).unwrap();
+    expect_err(e.sign(&d, DEC, 1), "StatementsFrozenUntilResume");
+    expect_err(e.propose(&d, DEC, 1, &[(n, 800 * U)], DEC31), "StatementsFrozenUntilResume");
+    e.warp(PAUSE_SPAN + 1);
+    expect_err(e.sign(&d, DEC, 1), "StatementsFrozenUntilResume");
+    e.resume_as(&d, &a, ResumeScope::PayerKey).unwrap();
+    e.sign(&d, DEC, 1).unwrap();
+}
+
+#[test]
+fn x07_lapsed_pause_without_resume_keeps_recent_statements_suspect() {
+    let mut e = Env::new();
+    let (freight, _, _) = e.november();
+    let n = e.note("DN-1201", 900 * U);
+    e.open(DEC).unwrap();
+    e.deposit(900 * U).unwrap();
+    let (d, a) = (e.d_signer.insecure_clone(), e.c_a.insecure_clone());
+    e.set_time(DEC31 - 2 * 86_400);
+    e.propose(&a, DEC, 1, &[(n, 900 * U)], DEC31).unwrap();
+    e.sign(&d, DEC, 1).unwrap();
+    e.set_time(DEC31);
+    e.instruct(DEC, "R-1", 900 * U, &[(n, 900 * U)]);
+    e.instruct(NOV, "R-1", 100 * U, &[(freight, 100 * U)]);
+    let custodian = e.custodian.insecure_clone();
+    e.pause_as(&custodian).unwrap();
+    e.warp(PAUSE_SPAN + 1);
+    expect_err(e.pay(DEC, "R-1"), "SuspectStatementNeedsResign");
+    e.pay(NOV, "R-1").unwrap();
+}
+
+#[test]
+fn x08_collection_record_needs_two_debtor_keys() {
+    let mut e = Env::new();
+    let a = e.c_a.insecure_clone();
+    e.note_as(&a, "COD-1", NoteKind::Collected, 900 * U, h("cod")).unwrap();
+    let cod = e.note_pda("COD-1");
+    let d = e.d_signer.insecure_clone();
+    expect_err(e.record_collection_as(&d, &d, cod, 900 * U), "Unauthorized");
+    e.deposit(900 * U).unwrap();
+    expect_err(e.remit(cod, 900 * U), "ExceedsCollected");
+    let custodian = e.custodian.insecure_clone();
+    e.pause_as(&custodian).unwrap();
+    expect_err(e.record_collection(cod, 100 * U), "Paused");
 }

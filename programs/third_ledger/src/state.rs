@@ -62,7 +62,8 @@ pub struct PendingPayee {
 pub enum ResumeScope {
     PayerKey,
     DebtorStatementKey,
-    CreditorStatementKey,
+    CreditorSignerAKey,
+    CreditorSignerBKey,
 }
 
 #[account]
@@ -106,12 +107,16 @@ impl Pair {
         self.paused_at != 0 && now < self.pause_until
     }
 
+    pub fn in_open_episode(&self, signed_at: i64) -> bool {
+        self.paused_at != 0 && signed_at >= self.paused_at - crate::constants::SUSPECT_WINDOW && signed_at <= self.paused_at
+    }
+
     pub fn debtor_suspect(&self, signed_at: i64) -> bool {
-        self.debtor_suspect_to != 0 && signed_at >= self.debtor_suspect_from && signed_at <= self.debtor_suspect_to
+        self.in_open_episode(signed_at) || (self.debtor_suspect_to != 0 && signed_at >= self.debtor_suspect_from && signed_at <= self.debtor_suspect_to)
     }
 
     pub fn creditor_suspect(&self, signed_at: i64) -> bool {
-        self.creditor_suspect_to != 0 && signed_at >= self.creditor_suspect_from && signed_at <= self.creditor_suspect_to
+        self.in_open_episode(signed_at) || (self.creditor_suspect_to != 0 && signed_at >= self.creditor_suspect_from && signed_at <= self.creditor_suspect_to)
     }
 
     pub fn is_creditor_signer(&self, k: &Pubkey) -> bool {
