@@ -36,9 +36,8 @@ export function key(name) {
   return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(f, "utf8"))));
 }
 
-export const deployer = Keypair.fromSecretKey(
-  Uint8Array.from(JSON.parse(fs.readFileSync(process.env.DEPLOYER ?? path.join(ROOT, ".keys", "devnet-deployer.json"), "utf8"))),
-);
+const deployerFile = process.env.DEPLOYER ?? path.join(ROOT, ".keys", "devnet-deployer.json");
+export const deployer = fs.existsSync(deployerFile) ? Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(deployerFile, "utf8")))) : Keypair.generate();
 export const program = new anchor.Program(idl, new anchor.AnchorProvider(conn, new anchor.Wallet(deployer), { commitment: "confirmed" }));
 
 const pda = (...seeds) => PublicKey.findProgramAddressSync(seeds, PID)[0];
