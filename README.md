@@ -19,6 +19,17 @@ Anchor 1.2.2, Agave 4.1.2, Rust 1.89(`rust-toolchain.toml`). 테스트는 LiteSV
 
 `cargo test`는 장면 1·2, 불변식 14개의 정상 경로, 공격 테스트 27개와 구현 검토 뒤 더한 4개를 돌린다(48개).
 
+## 장면 실행
+
+```
+npm install
+RPC_URL=http://127.0.0.1:8899 node scripts/scene1.mjs   # 장면 1 (담당자가 바뀐 날의 명세 정정)
+RPC_URL=http://127.0.0.1:8899 node scripts/scene2.mjs   # 장면 2 (경리 송금 키 유출), 24시간 뒤 --finish
+RPC_URL=http://127.0.0.1:8899 node scripts/squads.mjs   # B사 Squads v4 금고로 거래 쌍 생성·입금·키 교체 제안
+```
+
+로컬 체인을 띄우는 방법과 출력은 [`docs/local-run.md`](docs/local-run.md)에 있다. 스크립트는 단계마다 기획안 장면 표의 "화면의 숫자"(승인, 기지급, 보류, 오늘 가능, 화물별 입금)를 계정에서 읽어 찍는다. 지급 가능일은 실행 시각 몇십 초 뒤로 둔다. devnet에서는 `RPC_URL`과 `MINT`(Circle devnet USDC)를 넘기고, 금액은 기획안 숫자 1을 0.001 USDC로 줄여 돌린다(`UNIT`).
+
 ## 프로그램
 
 `programs/third_ledger`. 명령은 기획안 명령표를 따르고, 구현하면서 몇 개를 나눴다.

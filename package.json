@@ -1,0 +1,17 @@
+{
+  "name": "third-ledger",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "cargo test",
+    "scene1": "node scripts/scene1.mjs",
+    "scene2": "node scripts/scene2.mjs"
+  },
+  "dependencies": {
+    "@anchor-lang/core": "1.2.2",
+    "@solana/spl-token": "0.4.15",
+    "@solana/web3.js": "1.99.0",
+    "@sqds/multisig": "^2.1.4"
+  }
+}
