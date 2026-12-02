@@ -6,3 +6,60 @@ Busan Blockchain Hackathon 2026 Secure the Chain 트랙 출품작.
 
 - 기획안 최신판: `history/04_보완본_김사빈_v3.docx`
 - 누가 무엇을 어떤 과정으로 주고받았는지: [`history/PROCESS.md`](history/PROCESS.md)
+- 공격 테스트 T01–T27 결과: [`docs/attack-tests.md`](docs/attack-tests.md)
+
+## 빌드와 테스트
+
+```
+anchor build
+cargo test
+```
+
+Anchor 1.2.2, Agave 4.1.2, Rust 1.89(`rust-toolchain.toml`). 테스트는 LiteSVM으로 돌린다. 지급 가능일, 24·48·72시간 대기, 7일 의심 기간을 시험하려면 시계를 옮길 수 있어야 해서 로컬 validator 대신 이걸 골랐다.
+
+`cargo test`는 장면 1·2, 불변식 14개의 정상 경로, 공격 테스트 27개와 구현 검토 뒤 더한 4개를 돌린다(48개).
+
+## 프로그램
+
+`programs/third_ledger`. 명령은 기획안 명령표를 따르고, 구현하면서 몇 개를 나눴다.
+
+| 명령 | 서명자 | 기획안 명령표 |
+|---|---|---|
+| `initialize` | 배포자(업그레이드 권한) | 허용 mint(USDC) 고정 |
+| `create_pair` / `accept_pair` | 채무자 권한자 / 채권자 권한자 | 거래 쌍과 금고, 회사별 역할 키 |
+| `deposit` | 채무자 권한자(Squads 금고) | Squads → 지급 금고 입금 |
+| `register_note` | 채권자 서명자 | register_note |
+| `propose_payee` / `confirm_payee` / `cancel_payee` | 채권자 2인 / 채권자 / 채무자 서명자·보관업자 | register_payee |
+| `open_settlement` | 양사 서명자 | sign_statement의 정산 건 키 |
+| `propose_statement` / `sign_statement` | 한쪽 / 다른 쪽 | sign_statement |
+| `resign_statement` | 의심 기간에 걸린 회사의 새 서명 키 | 재개 범위(의심 기간) |
+| `hold` | 양사 중 한쪽 | hold (해소는 새 버전 서명) |
+| `create_instruction` / `approve_instruction` / `cancel_instruction` | 지시 담당자 / 결재자 / 둘 중 하나 | create_instruction / approve_instruction |
+| `pay` | 채무자 경리 송금 키 | pay |
+| `record_collection` / `request_remittance` | 채무자 서명자 / 채권자 서명자 | request_remittance |
+| `record_unidentified` / `return_unidentified` | 채무자 서명자·보관업자 / 양사 서명자 각 1인 | return_unidentified |
+| `withdraw_excess` | 채무자 서명자 + 결재자 | withdraw_excess |
+| `propose_rotation` / `confirm_rotation` / `cancel_rotation` | 그 회사 권한자 / 그 회사 권한자 / 상대 회사 서명자·보관업자 | rotate_key |
+| `pause` / `extend_pause` / `resume` | 양사 서명자·보관업자 / 다른 서명자 / 양사 각 1인 | pause / resume |
+
+선지급(`attach_financing`, `advance`), 상계 명세, 은행 지급 반영은 기획안대로 이번 범위 밖이다.
+
+## 설계 결정
+
+기획안이 정하지 않아 구현에서 정한 것과, 명령표와 달리 나눈 것이다.
+
+1. **입금 기록.** `deposit`으로 들어온 금액만 장부 잔액(`identified`)에 더한다. 명령을 거치지 않고 금고에 들어온 USDC는 실제 토큰 잔액과 장부 잔액의 차이로 남고, 지급·송금·회수 어디에도 쓰이지 않는다(불변식 9).
+2. **명세 줄은 debit note 단위.** 명세 버전마다 debit note별 승인액과 보류액을 둔다. 보류도 debit note 단위로 건다. 정산 건은 모든 버전에 걸친 누적 지급액과 debit note별 지급 누계를 가진다.
+3. **회사 권한자 = 그 회사 Squads 금고 주소.** `create_pair`, `accept_pair`, `deposit`, `propose_rotation`, `confirm_rotation`은 그 주소의 서명을 요구한다. 테스트에서는 일반 키로 대신한다.
+4. **명세 서명을 두 명령으로.** 한 트랜잭션에 두 회사가 같이 서명하기 어려워 `propose_statement`(한쪽이 내용과 함께 서명)과 `sign_statement`(다른 쪽 서명)로 나눴다. 아직 확정 전인 버전은 다시 올릴 수 있고, 그때마다 수정 번호가 올라가고 상대 서명은 지워진다. `sign_statement`는 서명자가 본 수정 번호·총액·수취 계정·지급 가능일·상세 해시를 함께 받아, 하나라도 다르면 거절한다. 두 서명이 모두 있어야 확정되고, 확정 트랜잭션 안에서 구버전을 닫고 이력을 승계한다. 구버전에 묶인 지시는 따로 닫지 않고, 지급할 때 지시의 버전이 현재 버전과 다르면 거절한다. 같은 회사가 두 번 서명하면 `CounterpartySignatureRequired`로 거절한다.
+5. **정산 건 열기.** `open_settlement`가 (거래 쌍, 정산 기간) 키로 정산 건을 만든다. 거래 쌍이 채권자·채무자·통화(mint)를 정하므로 기획안의 (채권자, 채무자, 정산 기간, 통화) 키와 같다. 같은 키로 두 번 열면 거절한다.
+6. **처음 등록하는 수취 계정.** 거래 쌍을 수락할 때(`accept_pair`, 채권자 Squads 서명) 넣는 첫 수취 계정 목록은 48시간 대기 없이 바로 쓴다. 그 뒤의 추가·삭제는 채권자 서명자 2인과 48시간 대기를 거친다.
+7. **미식별 입금 반환은 두 단계.** 프로그램은 직접 입금의 출처를 알 수 없어서, 먼저 `record_unidentified`로 출처 토큰 계정과 금액을 기록하고, `return_unidentified`는 양사 서명자 각 1인이 서명해 그 기록의 출처로만 돌려준다.
+8. **"2인"의 뜻.** `withdraw_excess`의 채무자 2인은 채무자 명세 서명 키와 결재자 키, `return_unidentified`의 서명자 2인은 양사 서명자 각 1인으로 정했다.
+9. **지시 취소.** 승인했지만 집행하지 않을 지시를 닫는 `cancel_instruction`을 더했다. 장면 1의 2단계(지급 가능일 전 2,000 지급 시도) 뒤 그 지시를 취소한다.
+10. **정지.** 정지는 72시간 뒤 저절로 풀린다. 연장은 직전에 정지·연장한 사람이 아닌 서명자만 할 수 있고, 해제 없이 풀린 정지를 같은 사람이 다시 거는 것도 연장으로 본다. `resume`은 양사 서명자 각 1인이 서명한다. 명세 서명 키 유출로 지정하면 그 회사의 명세 서명 키가 정지 뒤 교체됐는지 확인하고, 처음 정지한 시각 전 7일을 그 회사의 의심 기간으로 둔다. 그 기간에 그 회사가 서명한 명세는 새 키로 `resign_statement`하기 전까지 지급하지 않는다. 의심 기간은 회사별로 따로 두고, 다시 지정되면 넓히기만 한다.
+11. **초과 지급.** 새 버전의 승인액이 누적 지급액보다 작으면 오늘 가능액은 0이고, 차이를 정산 건의 `overpaid`에 기록한다.
+12. **자금 칸 분리.** 명세 지급은 장부 잔액에서 대신 받은 돈 미송금분을 뺀 금액 안에서만, 대신 받은 돈 송금은 장부 잔액에서 미결 명세 미지급 승인액을 뺀 금액 안에서만 나간다. 한쪽 돈이 다른 쪽 지급에 쓰이지 않는다.
+13. **채무자 회수 계정.** `create_pair`에서 채무자 권한자 소유의 토큰 계정만 받고, 금고 자신은 받지 않는다. 바꾸는 명령은 없다.
+14. **남은 한계.** 상대 회사 서명자나 보관업자는 키 교체·수취 계정 변경을 대기 중 몇 번이든 취소할 수 있다(기획안이 정한 취소 권한). 정산 건 하나에 들어갈 수 있는 debit note는 모든 버전을 합쳐 16개다. 미식별 입금의 출처 계정은 사람이 기록하고, 양사 서명자의 확인이 그 기록을 검증하는 유일한 장치다.
+15. **복구 키는 아직 없다.** 기획안 키 표의 복구 키(그 회사 Squads 서명자와 함께 키 교체)는 구현하지 않았다. 키 교체는 그 회사 권한자(Squads 금고)만 한다.
