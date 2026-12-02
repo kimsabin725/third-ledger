@@ -7,6 +7,7 @@ Busan Blockchain Hackathon 2026 Secure the Chain 트랙 출품작.
 - 기획안 최신판: `history/04_보완본_김사빈_v3.docx`
 - 누가 무엇을 어떤 과정으로 주고받았는지: [`history/PROCESS.md`](history/PROCESS.md)
 - 공격 테스트 T01–T27 결과: [`docs/attack-tests.md`](docs/attack-tests.md)
+- devnet 프로그램 `2vGgdoCRNGGGEUh1kacARNJgh6B8dt2XFjcJw7nYPQH9`(업그레이드 권한 없음)과 장면 실행 트랜잭션: [`docs/devnet.md`](docs/devnet.md)
 
 ## 빌드와 테스트
 

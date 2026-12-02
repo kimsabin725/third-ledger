@@ -1,23 +1,27 @@
 // B사 법인 지갑을 Squads v4 2-of-3 멀티시그로 두고, 그 금고 주소를 거래 쌍의 채무자 권한자로 쓴다.
 // Squads가 하는 일은 기획안대로 두 가지: 지급 금고에 입금, 자기 회사 역할 키 교체.
 import * as multisig from "@sqds/multisig";
+import fs from "node:fs";
+import path from "node:path";
 import { TransactionMessage, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { createTransferCheckedInstruction } from "@solana/spl-token";
 import {
-  program, conn, deployer, config, PID, LOCAL, UNIT, Keypair, PublicKey, SystemProgram, TOKEN_PROGRAM_ID,
+  program, conn, deployer, config, PID, LOCAL, UNIT, KEYS, Keypair, PublicKey, SystemProgram, TOKEN_PROGRAM_ID,
   usdc, fmt, send, saveRun, log, fund, balance, ensureMint, mintTo, ata, pairPda, vaultPda, createAssociatedTokenAccountIdempotentInstruction,
 } from "./lib.mjs";
 
 const m = program.methods;
-const members = [Keypair.generate(), Keypair.generate(), Keypair.generate()];
-const createKey = Keypair.generate();
-const A = Keypair.generate();
+const finish = process.argv[2] === "--finish" ? JSON.parse(fs.readFileSync(process.argv[3], "utf8")) : null;
+const load = (s) => Keypair.fromSecretKey(Uint8Array.from(s));
+const members = finish ? finish.members.map(load) : [Keypair.generate(), Keypair.generate(), Keypair.generate()];
+const createKey = finish ? load(finish.createKey) : Keypair.generate();
+const A = finish ? load(finish.A) : Keypair.generate();
 const roles = { signer: Keypair.generate(), instructor: Keypair.generate(), approver: Keypair.generate(), payer: Keypair.generate() };
 const custodian = Keypair.generate();
 const aSigners = [Keypair.generate(), Keypair.generate()];
 
 console.log(`Squads 연결 · ${LOCAL ? "로컬(devnet Squads v4 프로그램 복제)" : "devnet"} · 프로그램 ${PID.toBase58()}`);
-await fund([...members.map((x) => x.publicKey), A.publicKey], 0.05);
+if (!finish) await fund([...members.map((x) => x.publicKey), A.publicKey], 0.05);
 const mint = await ensureMint();
 if (!(await conn.getAccountInfo(config))) {
   const programData = PublicKey.findProgramAddressSync([PID.toBuffer()], new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"))[0];
@@ -28,18 +32,20 @@ const [msPda] = multisig.getMultisigPda({ createKey: createKey.publicKey });
 const [bVault] = multisig.getVaultPda({ multisigPda: msPda, index: 0 });
 const [programConfig] = multisig.getProgramConfigPda({});
 const { treasury } = await multisig.accounts.ProgramConfig.fromAccountAddress(conn, programConfig);
-await send("Squads 멀티시그 생성 (B사, 2-of-3)", multisig.instructions.multisigCreateV2({
-  treasury, createKey: createKey.publicKey, creator: members[0].publicKey, multisigPda: msPda, configAuthority: null, threshold: 2,
-  members: members.map((x) => ({ key: x.publicKey, permissions: multisig.types.Permissions.all() })), timeLock: 0, rentCollector: null,
-}), [members[0], createKey]);
-console.log(`  B사 Squads 금고 주소(=채무자 권한자): ${bVault.toBase58()}`);
-await send("B사 Squads 금고에 수수료용 SOL", SystemProgram.transfer({ fromPubkey: members[0].publicKey, toPubkey: bVault, lamports: 0.03 * LAMPORTS_PER_SOL }), [members[0]]);
 const bVaultUsdc = ata(bVault, mint);
-if (LOCAL) await mintTo(mint, bVault, 100n * UNIT);
-else await send("B사 Squads 금고에 USDC", [
-  createAssociatedTokenAccountIdempotentInstruction(deployer.publicKey, bVaultUsdc, bVault, mint),
-  createTransferCheckedInstruction(ata(deployer.publicKey, mint), mint, bVaultUsdc, deployer.publicKey, 100n * UNIT, 6),
-], [deployer]);
+if (!finish) {
+  await send("Squads 멀티시그 생성 (B사, 2-of-3)", multisig.instructions.multisigCreateV2({
+    treasury, createKey: createKey.publicKey, creator: members[0].publicKey, multisigPda: msPda, configAuthority: null, threshold: 2,
+    members: members.map((x) => ({ key: x.publicKey, permissions: multisig.types.Permissions.all() })), timeLock: 0, rentCollector: null,
+  }), [members[0], createKey]);
+  console.log(`  B사 Squads 금고 주소(=채무자 권한자): ${bVault.toBase58()}`);
+  await send("B사 Squads 금고에 수수료용 SOL", SystemProgram.transfer({ fromPubkey: members[0].publicKey, toPubkey: bVault, lamports: 0.03 * LAMPORTS_PER_SOL }), [members[0]]);
+  if (LOCAL) await mintTo(mint, bVault, 100n * UNIT);
+  else await send("B사 Squads 금고에 USDC", [
+    createAssociatedTokenAccountIdempotentInstruction(deployer.publicKey, bVaultUsdc, bVault, mint),
+    createTransferCheckedInstruction(ata(deployer.publicKey, mint), mint, bVaultUsdc, deployer.publicKey, 100n * UNIT, 6),
+  ], [deployer]);
+}
 
 let txIndex = 0n;
 async function viaSquads(label, ix) {
@@ -54,6 +60,17 @@ async function viaSquads(label, ix) {
   await send(`Squads #${txIndex} 승인 2/2`, multisig.instructions.proposalApprove({ multisigPda: msPda, transactionIndex: txIndex, member: members[1].publicKey }), [members[1]]);
   const { instruction } = await multisig.instructions.vaultTransactionExecute({ connection: conn, multisigPda: msPda, transactionIndex: txIndex, member: members[1].publicKey });
   return send(`Squads #${txIndex} 실행: ${label}`, instruction, [members[1]]);
+}
+
+if (finish) {
+  txIndex = BigInt(finish.txIndex);
+  const pairF = new PublicKey(finish.pair);
+  await viaSquads("confirm_rotation (B사 송금 키 교체 확정)", await m.confirmRotation(true).accountsPartial({ authority: bVault, pair: pairF }).instruction());
+  const pf = await program.account.pair.fetch(pairF);
+  console.log(`  B사 송금 키: ${pf.debtorRoles.payer.toBase58()}`);
+  const f = saveRun("squads-finish", { pair: finish.pair });
+  console.log(`\nSquads 키 교체 확정 끝. 기록: ${f}`);
+  process.exit(0);
 }
 
 const pair = pairPda(bVault, A.publicKey, mint);
@@ -78,5 +95,8 @@ console.log(`  대기 중 교체: ${p2.pendingDebtorRotation.newKey.toBase58()} 
 const r = await send("propose_rotation을 Squads 멤버 키 하나로 직접 시도", await m.proposeRotation({ approver: {} }, Keypair.generate().publicKey).accountsPartial({ authority: members[0].publicKey, pair }).instruction(), [members[0]], { expectFail: true });
 console.log(`  거절: ${r.code}`);
 
+const stateFile = path.join(KEYS, `squads-${Date.now().toString(36)}.json`);
+fs.writeFileSync(stateFile, JSON.stringify({ members: members.map((x) => Array.from(x.secretKey)), createKey: Array.from(createKey.secretKey), A: Array.from(A.secretKey), pair: pair.toBase58(), txIndex: txIndex.toString() }), { mode: 0o600 });
+console.log(`24시간 뒤: node scripts/squads.mjs --finish ${stateFile}`);
 const f = saveRun("squads", { multisig: msPda.toBase58(), bVault: bVault.toBase58(), pair: pair.toBase58(), vault: vault.toBase58() });
 console.log(`\nSquads 연결 끝. 트랜잭션 ${log.length}건 기록: ${f}`);

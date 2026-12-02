@@ -15,7 +15,14 @@ export const KEYS = path.join(ROOT, ".keys", LOCAL ? "local" : "devnet");
 export const UNIT = BigInt(process.env.UNIT ?? (LOCAL ? "1000000" : "1000"));
 export const idl = JSON.parse(fs.readFileSync(path.join(ROOT, "target/idl/third_ledger.json"), "utf8"));
 export const PID = new PublicKey(idl.address);
-export const conn = new Connection(RPC, { commitment: "confirmed" });
+async function patientFetch(url, init) {
+  for (let i = 0; ; i++) {
+    const res = await fetch(url, init);
+    if (res.status !== 429 || i >= 30) return res;
+    await new Promise((r) => setTimeout(r, Math.min(1_000 * (i + 1), 8_000)));
+  }
+}
+export const conn = new Connection(RPC, { commitment: "confirmed", fetch: patientFetch, disableRetryOnRateLimit: true });
 export const bn = (v) => new anchor.BN(v.toString());
 export const usdc = (n) => bn(BigInt(n) * UNIT);
 export const fmt = (v) => (BigInt(v.toString()) / UNIT).toLocaleString("en-US");
@@ -60,8 +67,8 @@ fs.mkdirSync(RUN, { recursive: true });
 
 export function errorCode(e) {
   const logs = e?.logs ?? e?.transactionLogs ?? e?.getLogs?.() ?? [];
-  const text = [String(e?.message ?? e), ...(Array.isArray(logs) ? logs : [])].join("\n");
-  return text.match(/Error Code: (\w+)/)?.[1] ?? text.match(/custom program error: (0x[0-9a-f]+)/)?.[1] ?? text.split("\n")[0].slice(0, 120);
+  const text = [e?.message ? String(e.message) : "", ...(Array.isArray(logs) ? logs : [])].join("\n");
+  return text.match(/Error Code: (\w+)/)?.[1] ?? text.match(/custom program error: (0x[0-9a-f]+)/)?.[1] ?? (text.trim().split("\n")[0].slice(0, 120) || "로그 없음");
 }
 
 export async function send(label, ixs, signers, { expectFail = false } = {}) {
@@ -69,23 +76,37 @@ export async function send(label, ixs, signers, { expectFail = false } = {}) {
   tx.feePayer = signers[0].publicKey;
   tx.recentBlockhash = (await conn.getLatestBlockhash()).blockhash;
   tx.sign(...signers);
+  const sig = anchor.utils.bytes.bs58.encode(tx.signature);
   try {
-    const sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: expectFail });
+    await conn.sendRawTransaction(tx.serialize(), { skipPreflight: expectFail });
     const res = await conn.confirmTransaction(sig, "confirmed");
     if (res.value.err) {
-      const t = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      let t = null;
+      for (let i = 0; i < 20 && !t; i++) {
+        t = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+        if (!t) await sleep(1_000);
+      }
       const code = errorCode({ logs: t?.meta?.logMessages ?? [] });
       log.push({ label, sig, ok: false, code });
       if (!expectFail) throw new Error(`${label} 실패: ${code}`);
       return { sig, code };
     }
     log.push({ label, sig, ok: true });
+    if (!LOCAL) await sleep(400);
     if (expectFail) throw new Error(`${label}: 거절돼야 하는데 통과함 (${sig})`);
     return { sig };
   } catch (e) {
     if (String(e.message).includes("거절돼야") || String(e.message).includes(" 실패: ")) throw e;
-    const code = errorCode(e);
-    log.push({ label, ok: false, code, preflight: true });
+    let code = errorCode(e);
+    let landed = false;
+    if (expectFail) {
+      for (let i = 0; i < 20; i++) {
+        const t = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+        if (t) { code = errorCode({ logs: t.meta?.logMessages ?? [] }); landed = true; break; }
+        await sleep(1_000);
+      }
+    }
+    log.push(landed ? { label, sig, ok: false, code } : { label, ok: false, code, preflight: true });
     if (!expectFail) throw new Error(`${label} 실패: ${code}`);
     return { code };
   }
