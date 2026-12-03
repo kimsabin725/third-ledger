@@ -6,7 +6,7 @@ Busan Blockchain Hackathon 2026 Secure the Chain 트랙 출품작.
 
 - 기획안 최신판: `history/04_보완본_김사빈_v3.docx`
 - 누가 무엇을 어떤 과정으로 주고받았는지: [`history/PROCESS.md`](history/PROCESS.md)
-- 공격 테스트 T01–T27 결과: [`docs/attack-tests.md`](docs/attack-tests.md)
+- 공격 테스트 T01–T27, X01–X08 결과: [`docs/attack-tests.md`](docs/attack-tests.md)
 - devnet 프로그램 `4AfGC7uUPQ3fM9K7AVD7LXASzsxxHTLPm4L811endrPu`(업그레이드 권한 없음)과 장면 실행 트랜잭션: [`docs/devnet.md`](docs/devnet.md)
 
 ## 빌드와 테스트
@@ -25,8 +25,11 @@ Anchor 1.2.2, Agave 4.1.2, Rust 1.89(`rust-toolchain.toml`). 테스트는 LiteSV
 ```
 npm install
 RPC_URL=http://127.0.0.1:8899 node scripts/scene1.mjs   # 장면 1 (담당자가 바뀐 날의 명세 정정)
-RPC_URL=http://127.0.0.1:8899 node scripts/scene2.mjs   # 장면 2 (경리 송금 키 유출), 24시간 뒤 --finish
+RPC_URL=http://127.0.0.1:8899 node scripts/scene2.mjs   # 장면 2 (경리 송금 키 유출) 앞부분
 RPC_URL=http://127.0.0.1:8899 node scripts/squads.mjs   # B사 Squads v4 금고로 거래 쌍 생성·입금·키 교체 제안
+# 24시간 뒤: 각 스크립트가 끝에 찍어 주는 상태 파일로 이어서 실행
+node scripts/scene2.mjs --finish .keys/<망>/scene2-<실행>.json   # 키 교체 확정, 양사 해제, 새 키로 지급
+node scripts/squads.mjs --finish .keys/<망>/squads-<실행>.json   # Squads로 키 교체 확정
 ```
 
 읽기 전용 화면은 `RPC_URL=... node app/server.mjs`로 띄우고 `http://localhost:5173/?pair=<거래 쌍 주소>&period=202611`을 연다. 계정만 읽어 승인, 기지급, 보류, 오늘 가능, 화물별 입금, 명세 버전, 지급 지시별로 지금 누르면 어떻게 되는지를 3초마다 새로 보여 준다. 서명하는 기능은 없다.
