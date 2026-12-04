@@ -1,5 +1,3 @@
-// 읽기 전용 화면. 체인 계정만 읽어 장면 1의 "화면의 숫자"를 보여 준다. 서명하는 기능은 없다.
-//   RPC_URL=... node app/server.mjs   → http://localhost:5173/?pair=<거래 쌍 주소>&period=202611
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";

@@ -613,7 +613,6 @@ impl Env {
         self.send(&[ix], &[&d, &ap])
     }
 
-    /// 11월 명세 v1: 운임 1,000 / 하역 600 / 서류 400 = 2,000, 지급 가능일 12월 31일.
     fn november(&mut self) -> (Pubkey, Pubkey, Pubkey) {
         let freight = self.note("DN-1101", 1_000 * U);
         let handling = self.note("DN-1102", 600 * U);
@@ -639,33 +638,27 @@ fn scene1_statement_correction_on_handover_day() {
     let (d, a) = (e.d_signer.insecure_clone(), e.c_a.insecure_clone());
     let vault_before = 2_000 * U;
 
-    // 1. v1 양사 서명
     let (freight, handling, docs) = e.november();
     assert_eq!(e.version(NOV, 1).approved_total, 2_000 * U);
     e.set_time(DEC1);
     assert_eq!(e.payable(NOV), 0);
 
-    // 2. 12월 1일 2,000 지급 시도
     e.instruct(NOV, "R-0", 2_000 * U, &[(freight, 1_000 * U), (handling, 600 * U), (docs, 400 * U)]);
     expect_err(e.pay(NOV, "R-0"), "BeforePayableDate");
     e.cancel(NOV, "R-0").unwrap();
 
-    // 3. 지급 가능일 이후 R-1 800
     e.set_time(DEC31 + 3_600);
     e.instruct(NOV, "R-1", 800 * U, &[(handling, 600 * U), (docs, 200 * U)]);
     e.pay(NOV, "R-1").unwrap();
     assert_eq!(e.settlement(NOV).paid_total, 800 * U);
     assert_eq!(e.payable(NOV), 1_200 * U);
 
-    // 4. 전임자가 v1 기준 R-2 700(운임) 승인
     e.instruct(NOV, "R-2", 700 * U, &[(freight, 700 * U)]);
 
-    // 5. B사가 운임 700에 이의
     e.hold_as(&d, NOV, freight, 700 * U).unwrap();
     assert_eq!(e.version(NOV, 1).held_total, 700 * U);
     assert_eq!(e.payable(NOV), 500 * U);
 
-    // 6. v2(1,300) 양사 서명, 보류 해소
     e.propose(&a, NOV, 2, &[(freight, 300 * U), (handling, 600 * U), (docs, 400 * U)], DEC31).unwrap();
     e.sign(&d, NOV, 2).unwrap();
     let v2 = e.version(NOV, 2);
@@ -674,12 +667,10 @@ fn scene1_statement_correction_on_handover_day() {
     assert_eq!(e.payable(NOV), 500 * U);
     assert_eq!(e.version(NOV, 1).status, VersionStatus::Closed);
 
-    // 7. 전임자 옛 화면에서 R-2 지급
     let before = e.balance(&e.vault);
     expect_err(e.pay(NOV, "R-2"), "InstructionVersionClosed");
     assert_eq!(e.balance(&e.vault), before);
 
-    // 8. R-3 300, 두 담당자가 각각 처리
     e.instruct(NOV, "R-3", 300 * U, &[(freight, 300 * U)]);
     let i = e.instructor.insecure_clone();
     expect_err(e.create_as(&i, NOV, "R-3", 300 * U, &[(freight, 300 * U)]), "InstructionExists");
@@ -687,7 +678,6 @@ fn scene1_statement_correction_on_handover_day() {
     expect_err(e.pay(NOV, "R-3"), "InstructionAlreadyExecuted");
     assert_eq!(e.payable(NOV), 200 * U);
 
-    // 9. R-4 200
     e.instruct(NOV, "R-4", 200 * U, &[(docs, 200 * U)]);
     e.pay(NOV, "R-4").unwrap();
     let s = e.settlement(NOV);
@@ -699,7 +689,6 @@ fn scene1_statement_correction_on_handover_day() {
     assert_eq!(e.balance(&e.a1), 1_300 * U);
     assert_eq!((s.paid_on(&freight), s.paid_on(&handling), s.paid_on(&docs)), (300 * U, 600 * U, 400 * U));
 
-    // 10. B사 혼자 v3(1,000)
     e.propose(&d, NOV, 3, &[(freight, 300 * U), (handling, 600 * U), (docs, 100 * U)], DEC31).unwrap();
     expect_err(e.sign(&d, NOV, 3), "CounterpartySignatureRequired");
     assert_eq!(e.settlement(NOV).current_version, 2);
@@ -715,23 +704,18 @@ fn scene2_leaked_payer_key() {
     let leaked = e.payer.insecure_clone();
     let (_, thief_acct) = e.attacker();
 
-    // 1. 수취 계정을 자기 계정으로
     expect_err(e.pay_to_as(&leaked, NOV, "R-1", thief_acct), "PayeeMismatch");
-    // 2. 수취 계정 변경
     expect_err(e.propose_payee(&leaked, &leaked, thief_acct, false), "CreditorTwoSignersRequired");
-    // 3. 명세 서명·지시 승인
     expect_err(e.propose(&leaked, NOV, 2, &[(freight, 1_000 * U)], DEC31), "Unauthorized");
     e.instruct(NOV, "R-2", 100 * U, &[(freight, 100 * U)]);
     let i = e.instructor.insecure_clone();
     e.create_as(&i, NOV, "R-9", 100 * U, &[(freight, 100 * U)]).unwrap();
     expect_err(e.approve_as(&leaked, NOV, "R-9"), "Unauthorized");
-    // 4. 최대치: 승인된 지시를 A사 계정으로
     let a1 = e.a1;
     e.pay_to_as(&leaked, NOV, "R-1", a1).unwrap();
     assert_eq!(e.balance(&e.a1), 500 * U);
     assert_eq!(e.balance(&thief_acct), 0);
 
-    // 5. 정지 → 키 교체 → 양사 해제
     let custodian = e.custodian.insecure_clone();
     e.pause_as(&custodian).unwrap();
     expect_err(e.pay(NOV, "R-2"), "Paused");

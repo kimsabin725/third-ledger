@@ -1,4 +1,3 @@
-// 장면 1. 담당자가 바뀐 날의 명세 정정 (기획안 v3 109–121행)
 import { program, conn, UNIT, TOKEN_PROGRAM_ID, usdc, fmt, sleep, chainTime, waitUntil, send, saveRun, log, balance, versionPda, instrPda } from "./lib.mjs";
 import { setupPair } from "./pair.mjs";
 

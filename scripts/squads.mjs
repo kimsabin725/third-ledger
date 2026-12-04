@@ -1,5 +1,3 @@
-// B사 법인 지갑을 Squads v4 2-of-3 멀티시그로 두고, 그 금고 주소를 거래 쌍의 채무자 권한자로 쓴다.
-// Squads가 하는 일은 기획안대로 두 가지: 지급 금고에 입금, 자기 회사 역할 키 교체.
 import * as multisig from "@sqds/multisig";
 import fs from "node:fs";
 import path from "node:path";

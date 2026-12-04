@@ -75,7 +75,7 @@ pub fn handle_initialize(ctx: Context<Initialize>) -> Result<()> {
 pub struct CreatePair<'info> {
     #[account(mut)]
     pub debtor: Signer<'info>,
-    /// CHECK: creditor company authority; only its key is stored.
+    /// CHECK: only the key is stored.
     pub creditor: UncheckedAccount<'info>,
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Account<'info, Config>,
@@ -311,7 +311,7 @@ pub fn handle_propose_statement(
 ) -> Result<()> {
     let pair = &ctx.accounts.pair;
     let s = &ctx.accounts.settlement;
-    // 불변식 13: 정지가 해제되기 전에는 유출됐을 수 있는 키의 서명을 받지 않는다
+    // 불변식 13
     require!(pair.paused_at == 0, ErrorCode::StatementsFrozenUntilResume);
     require!(number == s.current_version.checked_add(1).ok_or(error!(ErrorCode::Overflow))?, ErrorCode::BadVersionNumber);
     let fresh = ctx.accounts.version.settlement == Pubkey::default();
@@ -383,7 +383,7 @@ pub fn handle_sign_statement<'info>(ctx: Context<'info, SignStatement<'info>>, n
         let v = &mut ctx.accounts.version;
         require!(v.status == VersionStatus::Proposed, ErrorCode::NotProposed);
         require!(number == ctx.accounts.settlement.current_version + 1, ErrorCode::BadVersionNumber);
-        // 불변식 1: 서명은 본 내용에만 걸린다
+        // 불변식 1
         require!(
             v.revision == terms.revision && v.approved_total == terms.approved_total && v.payee == terms.payee && v.payable_at == terms.payable_at && v.details_hash == terms.details_hash,
             ErrorCode::TermsChanged
@@ -415,7 +415,7 @@ pub fn handle_sign_statement<'info>(ctx: Context<'info, SignStatement<'info>>, n
         note.exit(&crate::ID)?;
     }
 
-    // 불변식 2: 새 버전 확정과 구버전 종료를 한 트랜잭션에서
+    // 불변식 2
     if number > 1 {
         let prev = ctx.accounts.prev_version.as_mut().ok_or(error!(ErrorCode::BadVersionNumber))?;
         require!(prev.settlement == settlement_key && prev.number == number - 1, ErrorCode::BadVersionNumber);
@@ -461,7 +461,7 @@ pub fn handle_resign_statement(ctx: Context<ResignStatement>) -> Result<()> {
     require!(v.status != VersionStatus::Closed, ErrorCode::NotProposed);
     if k == p.debtor_roles.signer {
         require!(v.debtor_signed_at != 0 && p.debtor_suspect(v.debtor_signed_at), ErrorCode::NothingToResign);
-        // 불변식 13: 재서명은 정지 뒤 교체된 새 키로만
+        // 불변식 13
         require!(k != p.pause_debtor_signer, ErrorCode::LeakedKeyNotRotated);
         v.debtor_signed_at = t;
     } else if p.is_creditor_signer(&k) {
@@ -533,7 +533,7 @@ pub struct CreateInstruction<'info> {
 pub fn handle_create_instruction(ctx: Context<CreateInstruction>, request_no: String, amount: u64, allocs: Vec<Alloc>) -> Result<()> {
     require!(request_no.len() <= MAX_REQUEST_NO, ErrorCode::TextTooLong);
     require!(amount > 0, ErrorCode::ZeroAmount);
-    // 불변식 4: 지시 키 = (정산 건, 송금 요청 번호)
+    // 불변식 4
     require!(ctx.accounts.instruction.settlement == Pubkey::default(), ErrorCode::InstructionExists);
     let s = &ctx.accounts.settlement;
     let v = &ctx.accounts.version;
@@ -617,9 +617,9 @@ pub fn handle_pay(ctx: Context<Pay>) -> Result<()> {
     require!(!p.is_paused(t), ErrorCode::Paused);
     require!(!i.cancelled, ErrorCode::InstructionCancelled);
     require!(i.approved, ErrorCode::InstructionNotApproved);
-    // 불변식 4: 지시마다 한 번
+    // 불변식 4
     require!(!i.executed, ErrorCode::InstructionAlreadyExecuted);
-    // 불변식 2: 구버전에 묶인 지시는 종료
+    // 불변식 2
     require!(i.version == s.current_version && v.status == VersionStatus::Active, ErrorCode::InstructionVersionClosed);
     // 불변식 3
     require!(t >= v.payable_at, ErrorCode::BeforePayableDate);
@@ -632,7 +632,7 @@ pub fn handle_pay(ctx: Context<Pay>) -> Result<()> {
     let payable = v.approved_total.saturating_sub(s.paid_total).saturating_sub(v.held_total);
     require!(i.amount <= payable, ErrorCode::ExceedsPayable);
     check_allocs(&i.allocs, i.amount, v, s)?;
-    // 불변식 9: 미식별 입금과 대신 받은 돈 미송금분은 명세 지급에 쓰지 않는다
+    // 불변식 9
     require!(i.amount <= p.identified.saturating_sub(p.collected_outstanding), ErrorCode::InsufficientIdentifiedFunds);
 
     let amount = i.amount;
@@ -806,7 +806,7 @@ pub fn handle_withdraw_excess(ctx: Context<WithdrawExcess>, amount: u64) -> Resu
     let a = &ctx.accounts;
     require!(!a.pair.is_paused(now()?), ErrorCode::Paused);
     require_keys_eq!(a.destination.key(), a.pair.debtor_refund, ErrorCode::RefundAccountMismatch);
-    // 불변식 11: 회수 불가액 = 미결 명세 미지급 승인액 + 대신 받은 돈 미송금 + 미식별 입금
+    // 불변식 11
     let excess = a.pair.identified.saturating_sub(a.pair.committed).saturating_sub(a.pair.collected_outstanding);
     require!(amount <= excess, ErrorCode::ExceedsWithdrawable);
     vault_out(&a.token_program, &a.vault, &a.mint, a.destination.to_account_info(), &a.pair, amount)?;
@@ -893,7 +893,7 @@ pub fn handle_pause(ctx: Context<PauseCtx>) -> Result<()> {
     let p = &mut ctx.accounts.pair;
     require!(!p.is_paused(t), ErrorCode::AlreadyPaused);
     if p.paused_at != 0 {
-        // 해제 없이 만료된 정지를 같은 사람이 다시 거는 것은 연장이다 (불변식 13)
+        // 불변식 13
         require!(k != p.paused_by, ErrorCode::PauseExtensionNeedsOtherSigner);
     } else {
         p.paused_at = t;

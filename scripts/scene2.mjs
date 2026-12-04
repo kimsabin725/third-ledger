@@ -1,6 +1,3 @@
-// 장면 2. 경리 송금 키 유출 (기획안 v3 122–129행). 키 교체에 24시간 대기가 있어 두 번에 나눠 돌린다.
-//   node scripts/scene2.mjs                 1–5단계 앞부분(정지, 키 교체 제안)까지
-//   node scripts/scene2.mjs --finish <파일>  24시간 뒤 키 교체 확정, 양사 해제, 새 키로 지급
 import fs from "node:fs";
 import path from "node:path";
 import { program, conn, deployer, LOCAL, KEYS, Keypair, PublicKey, TOKEN_PROGRAM_ID, bn, usdc, fmt, sleep, chainTime, waitUntil, send, saveRun, log, balance, fund, ata, sha, versionPda, instrPda, settlementPda, vaultPda, createAssociatedTokenAccountIdempotentInstruction } from "./lib.mjs";
