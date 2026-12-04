@@ -21,12 +21,17 @@ if (process.argv[2] === "--finish") {
   const ctx = { pair, mint, settlement: settlementPda(pair, 202611), vault: vaultPda(pair) };
   const a1 = ata(k.A.publicKey, mint);
   console.log("장면 2 (이어서)");
+  const resumeIx = () => m.resume({ payerKey: {} }).accountsPartial({ debtorSigner: k.bSigner.publicKey, creditorSigner: k.aSigner1.publicKey, ...(hasAccount("resume", "custodian") ? { custodian: null } : {}), pair }).instruction();
+  if (hasAccount("resume", "custodian")) {
+    step("5-1", "송금 키를 교체하기 전에 송금 키 유출 범위로 양사 해제 시도");
+    reject(await send("resume (송금 키 교체 전)", await resumeIx(), [k.bSigner, k.aSigner1], { expectFail: true }));
+  }
   step("5-2", "B사 Squads(여기서는 B사 권한자 키)로 송금 키 교체 확정");
   await send("confirm_rotation (B사 송금 키)", await m.confirmRotation(true).accountsPartial({ authority: k.B.publicKey, pair }).instruction(), [k.B]);
   const [ixPaused] = await payAs(ctx, k.newPayer, "R-2", a1);
   reject(await send("pay R-2 (새 송금 키, 정지 중)", ixPaused, [k.newPayer], { expectFail: true }));
   step("5-3", "양사 각 1인 해제. 송금 키만 유출됐으므로 기존 명세 그대로 재개");
-  await send("resume (B사 서명자 + A사 서명자, 범위: 송금 키)", await m.resume({ payerKey: {} }).accountsPartial({ debtorSigner: k.bSigner.publicKey, creditorSigner: k.aSigner1.publicKey, ...(hasAccount("resume", "custodian") ? { custodian: null } : {}), pair }).instruction(), [k.bSigner, k.aSigner1]);
+  await send("resume (B사 서명자 + A사 서명자, 범위: 송금 키)", await resumeIx(), [k.bSigner, k.aSigner1]);
   const [ixOld] = await payAs(ctx, k.payer, "R-2", a1);
   reject(await send("pay R-2 (유출된 옛 송금 키)", ixOld, [k.payer], { expectFail: true }));
   const before = await balance(a1);
@@ -39,7 +44,7 @@ if (process.argv[2] === "--finish") {
 }
 
 const { setupPair } = await import("./pair.mjs");
-const ctx = await setupPair("장면 2");
+const ctx = await setupPair("장면 2", 1_000);
 const { k, mint, pair, vault, settlement, a1, bUsdc, note, propose, sign, create, approve, screen } = ctx;
 
 const payableAt = (await chainTime()) + ctx.DELAY;

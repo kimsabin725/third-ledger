@@ -4,7 +4,7 @@ import {
   pairPda, vaultPda, notePda, hashPda, settlementPda, versionPda, instrPda, createAssociatedTokenAccountIdempotentInstruction,
 } from "./lib.mjs";
 
-export async function setupPair(sceneName) {
+export async function setupPair(sceneName, funding = 2_000) {
   const NOV = 202611;
   const DELAY = Number(process.env.PAYABLE_DELAY ?? (LOCAL ? 30 : 75));
   const run = Date.now().toString(36);
@@ -42,13 +42,13 @@ export async function setupPair(sceneName) {
   console.log(`${sceneName} · ${LOCAL ? "로컬" : "devnet"} · 프로그램 ${PID.toBase58()} · 금액 단위 ${UNIT} (기획안 숫자 1 = ${Number(UNIT) / 1e6} USDC)`);
   await fund(Object.values(k).map((x) => x.publicKey), 0.03);
   await ensureConfig();
-  if (LOCAL) await mintTo(mint, k.B.publicKey, BigInt(2_000) * UNIT);
+  if (LOCAL) await mintTo(mint, k.B.publicKey, BigInt(funding) * UNIT);
   else {
     const src = ata(deployer.publicKey, mint);
     const { createTransferCheckedInstruction } = await import("@solana/spl-token");
-    await send("B사 금고 계정에 USDC 이체", [
+    await send(`B사 계정에 USDC 이체 (${funding.toLocaleString("en-US")})`, [
       createAssociatedTokenAccountIdempotentInstruction(deployer.publicKey, bUsdc, k.B.publicKey, mint),
-      createTransferCheckedInstruction(src, mint, bUsdc, deployer.publicKey, BigInt(2_000) * UNIT, 6),
+      createTransferCheckedInstruction(src, mint, bUsdc, deployer.publicKey, BigInt(funding) * UNIT, 6),
     ], [deployer]);
   }
   await send("A사 수취 계정 A-1 생성", createAssociatedTokenAccountIdempotentInstruction(deployer.publicKey, a1, k.A.publicKey, mint), [deployer]);

@@ -7,7 +7,7 @@ Busan Blockchain Hackathon 2026 Secure the Chain 트랙 출품작.
 - 기획안 최신판: [`docs/기획안.md`](docs/기획안.md) (원본: `history/04_보완본_김사빈_v3.docx`)
 - 누가 무엇을 어떤 과정으로 주고받았는지: [`history/PROCESS.md`](history/PROCESS.md)
 - 공격 테스트 T01–T27, X01–X10 결과: [`docs/attack-tests.md`](docs/attack-tests.md)
-- devnet 프로그램 `4AfGC7uUPQ3fM9K7AVD7LXASzsxxHTLPm4L811endrPu`(업그레이드 권한 없음)과 장면 실행 트랜잭션: [`docs/devnet.md`](docs/devnet.md)
+- devnet 프로그램 `BLVrLLxUTJPiJJtvHMp4FSrfXGrX3rrRk8Sd9HdMd9Rx`(업그레이드 권한 없음, X01–X10 포함)과 장면 실행 트랜잭션: [`docs/devnet.md`](docs/devnet.md)
 
 ## 빌드와 테스트
 
@@ -34,7 +34,7 @@ node scripts/squads.mjs --finish .keys/<망>/squads-<실행>.json   # Squads로 
 
 읽기 전용 화면은 `RPC_URL=... node app/server.mjs`로 띄우고 `http://localhost:5173/?pair=<거래 쌍 주소>&period=202611`을 연다. 계정만 읽어 승인, 기지급, 보류, 오늘 가능, 화물별 입금, 명세 버전, 지급 지시별로 지금 누르면 어떻게 되는지를 3초마다 새로 보여 준다. 서명하는 기능은 없다.
 
-로컬 체인을 띄우는 방법과 출력은 [`docs/local-run.md`](docs/local-run.md)에 있다. 스크립트는 단계마다 기획안 장면 표의 "화면의 숫자"(승인, 기지급, 보류, 오늘 가능, 화물별 입금)를 계정에서 읽어 찍는다. 지급 가능일은 실행 시각 몇십 초 뒤로 둔다. devnet에서는 `RPC_URL`과 `MINT`(Circle devnet USDC)를 넘기고, 스크립트와 화면은 배포본 IDL(`idl/third_ledger-devnet-df450a5.json`)을 읽는다(`IDL`로 바꿀 수 있다). 금액은 기획안 숫자 1을 0.001 USDC로 줄여 돌린다(`UNIT`).
+로컬 체인을 띄우는 방법과 출력은 [`docs/local-run.md`](docs/local-run.md)에 있다. 스크립트는 단계마다 기획안 장면 표의 "화면의 숫자"(승인, 기지급, 보류, 오늘 가능, 화물별 입금)를 계정에서 읽어 찍는다. 지급 가능일은 실행 시각 몇십 초 뒤로 둔다. devnet에서는 `RPC_URL`과 `MINT`(Circle devnet USDC)를 넘기고, 스크립트와 화면은 배포본 IDL(`idl/third_ledger-devnet.json`)을 읽는다. 이전 배포본을 읽을 때는 `IDL=idl/third_ledger-devnet-df450a5.json`을 붙인다. 금액은 기획안 숫자 1을 0.001 USDC로 줄여 돌린다(`UNIT`).
 
 ## 프로그램
 
