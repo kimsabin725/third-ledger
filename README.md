@@ -7,6 +7,7 @@ Busan Blockchain Hackathon 2026 Secure the Chain 트랙 출품작.
 - 기획안 최신판: [`docs/기획안.md`](docs/기획안.md) (원본: `history/04_보완본_김사빈_v3.docx`)
 - 누가 무엇을 어떤 과정으로 주고받았는지: [`history/PROCESS.md`](history/PROCESS.md)
 - 공격 테스트 T01–T27, X01–X10 결과: [`docs/attack-tests.md`](docs/attack-tests.md)
+- [키별 최대 피해와 미식별 입금의 반환 조건](docs/threat-model.md)
 - devnet 프로그램 `BLVrLLxUTJPiJJtvHMp4FSrfXGrX3rrRk8Sd9HdMd9Rx`(업그레이드 권한 없음, X01–X10 포함)과 장면 실행 트랜잭션: [`docs/devnet.md`](docs/devnet.md)
 
 ## 빌드와 테스트
@@ -18,7 +19,7 @@ cargo test
 
 Anchor 1.2.2, Agave 4.1.2, Rust 1.89(`rust-toolchain.toml`). 테스트는 LiteSVM으로 돌린다. 지급 가능일, 24·48·72시간 대기, 7일 의심 기간을 시험하려면 시계를 옮길 수 있어야 해서 로컬 validator 대신 이걸 골랐다.
 
-`cargo test`는 장면 1·2, 불변식 14개의 정상 경로, 공격 테스트 27개와 구현 검토 뒤 더한 10개를 돌린다(54개).
+`cargo test`는 장면 1·2, 불변식 14개의 정상 경로, 공격 테스트 27개와 구현 검토 뒤 더한 11개를 돌린다(55개).
 
 ## 장면 실행
 

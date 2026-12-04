@@ -1154,6 +1154,36 @@ fn t13_suspect_window_statement_needs_resign() {
 }
 
 #[test]
+fn tm_two_debtor_incidents_include_dates_between_the_windows() {
+    let mut e = Env::new();
+    let debtor = e.debtor.insecure_clone();
+    let creditor_signer = e.c_a.insecure_clone();
+    let custodian = e.custodian.insecure_clone();
+    let first = DEC1;
+    let second = DEC31;
+    let between = first + 10 * 86_400;
+    assert!(first < between && between < second - SUSPECT_WINDOW);
+
+    for incident in [first, second] {
+        e.set_time(incident);
+        e.pause_as(&custodian).unwrap();
+        let replacement = Keypair::new();
+        e.svm.airdrop(&replacement.pubkey(), 1_000_000_000).unwrap();
+        e.rotate_as(&debtor, Role::DebtorSigner, replacement.pubkey()).unwrap();
+        e.warp(ROTATION_WAIT);
+        e.confirm_rotation_as(&debtor, true).unwrap();
+        e.resume_as(&replacement, &creditor_signer, ResumeScope::DebtorStatementKey).unwrap();
+
+        let pair = e.pair_state();
+        assert_eq!(pair.paused_at, 0);
+        assert_eq!(pair.debtor_suspect_from, first - SUSPECT_WINDOW);
+        assert_eq!(pair.debtor_suspect_to, incident);
+        assert_eq!(pair.debtor_suspect(between), incident == second);
+        assert!(!pair.creditor_suspect(between));
+    }
+}
+
+#[test]
 fn t14_note_in_statement_cannot_be_paid_individually() {
     let mut e = Env::new();
     let (freight, _, _) = e.november();
