@@ -50,6 +50,8 @@
 | X06 | 정지 중(72시간이 지나 저절로 풀린 뒤 포함) 유출됐을 수 있는 키로 명세 제안·서명 | 양사 해제 전까지 거절 | 13 | 통과 | `StatementsFrozenUntilResume` |
 | X07 | 정지가 해제 없이 72시간 뒤 풀린 다음, 정지 전 7일 안에 서명된 명세로 지급 | 양사 해제 전까지 거절 (그 전에 서명된 명세는 지급) | 13 | 통과 | `SuspectStatementNeedsResign` |
 | X08 | 채무자 서명 키 하나로 대신 받은 돈 수납을 기록해 근거 없는 송금을 엶, 정지 중 기록 | 거절 (서명 키 + 결재자 키) | 8 | 통과 | `Unauthorized`, `Paused` |
+| X09 | 송금 키를 교체하지 않고 송금 키 유출 범위로 정지 해제 | 교체를 확정하기 전에는 거절, 확정 뒤 해제하면 옛 송금 키 지급 거절 | 13 | 통과 | `LeakedKeyNotRotated`, `Unauthorized` |
+| X10 | 키 유출 없음 범위(`NoKeyLeaked`)로 보관업자 서명 없이, 또는 다른 키를 보관업자 자리에 넣어 해제 | 거절 (양사 각 1인 + 보관업자) | 13 | 통과 | `CustodianSignatureRequired` |
 
 T27에는 만료된 정지를 같은 사람이 다시 거는 경우(`PauseExtensionNeedsOtherSigner`)를, T13에는 유출된 명세 서명 키를 교체하기 전에 재개하는 경우(`LeakedKeyNotRotated`)를 더했다.
 

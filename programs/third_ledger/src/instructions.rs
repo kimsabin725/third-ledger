@@ -898,6 +898,7 @@ pub fn handle_pause(ctx: Context<PauseCtx>) -> Result<()> {
     } else {
         p.paused_at = t;
         p.pause_debtor_signer = p.debtor_roles.signer;
+        p.pause_payer = p.debtor_roles.payer;
         p.pause_creditor_a = p.creditor_roles.signer_a;
         p.pause_creditor_b = p.creditor_roles.signer_b;
     }
@@ -922,19 +923,26 @@ pub fn handle_extend_pause(ctx: Context<PauseCtx>) -> Result<()> {
 pub struct Resume<'info> {
     pub debtor_signer: Signer<'info>,
     pub creditor_signer: Signer<'info>,
+    pub custodian: Option<Signer<'info>>,
     #[account(mut)]
     pub pair: Account<'info, Pair>,
 }
 
 pub fn handle_resume(ctx: Context<Resume>, scope: ResumeScope) -> Result<()> {
     let (d, c) = (ctx.accounts.debtor_signer.key(), ctx.accounts.creditor_signer.key());
+    let custodian = ctx.accounts.custodian.as_ref().map(|k| k.key());
     let p = &mut ctx.accounts.pair;
     // 불변식 13
     require!(d == p.debtor_roles.signer && p.is_creditor_signer(&c), ErrorCode::ResumeNeedsBothCompanies);
     require!(p.paused_at != 0, ErrorCode::NotPaused);
     let (from, to) = (p.paused_at - SUSPECT_WINDOW, p.paused_at);
     match scope {
-        ResumeScope::PayerKey => {}
+        ResumeScope::NoKeyLeaked => {
+            require!(custodian == Some(p.custodian), ErrorCode::CustodianSignatureRequired);
+        }
+        ResumeScope::PayerKey => {
+            require!(p.debtor_roles.payer != p.pause_payer, ErrorCode::LeakedKeyNotRotated);
+        }
         ResumeScope::DebtorStatementKey => {
             require!(p.debtor_roles.signer != p.pause_debtor_signer, ErrorCode::LeakedKeyNotRotated);
             let had = p.debtor_suspect_to != 0;

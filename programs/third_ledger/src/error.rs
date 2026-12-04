@@ -138,4 +138,6 @@ pub enum ErrorCode {
     BadRefundAccount,
     #[msg("statements cannot be proposed or signed until both companies resume")]
     StatementsFrozenUntilResume,
+    #[msg("resuming without a leaked key needs the custodian's signature too")]
+    CustodianSignatureRequired,
 }

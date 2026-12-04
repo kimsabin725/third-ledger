@@ -64,6 +64,7 @@ pub enum ResumeScope {
     DebtorStatementKey,
     CreditorSignerAKey,
     CreditorSignerBKey,
+    NoKeyLeaked,
 }
 
 #[account]
@@ -87,6 +88,7 @@ pub struct Pair {
     pub pause_until: i64,
     pub paused_by: Pubkey,
     pub pause_debtor_signer: Pubkey,
+    pub pause_payer: Pubkey,
     pub pause_creditor_a: Pubkey,
     pub pause_creditor_b: Pubkey,
     pub debtor_suspect_from: i64,

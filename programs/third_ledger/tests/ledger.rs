@@ -516,12 +516,24 @@ impl Env {
     }
 
     fn resume_as(&mut self, d: &Keypair, c: &Keypair, scope: ResumeScope) -> Result<(), String> {
-        let ix = self.ix(third_ledger::instruction::Resume { scope }, third_ledger::accounts::Resume { debtor_signer: d.pubkey(), creditor_signer: c.pubkey(), pair: self.pair });
-        if d.pubkey() == c.pubkey() {
-            self.send(&[ix], &[d])
-        } else {
-            self.send(&[ix], &[d, c])
+        self.resume_full(d, c, None, scope)
+    }
+
+    fn resume_full(&mut self, d: &Keypair, c: &Keypair, custodian: Option<&Keypair>, scope: ResumeScope) -> Result<(), String> {
+        let ix = self.ix(
+            third_ledger::instruction::Resume { scope },
+            third_ledger::accounts::Resume { debtor_signer: d.pubkey(), creditor_signer: c.pubkey(), custodian: custodian.map(|k| k.pubkey()), pair: self.pair },
+        );
+        let mut signers: Vec<&Keypair> = vec![d];
+        if c.pubkey() != d.pubkey() {
+            signers.push(c);
         }
+        if let Some(k) = custodian {
+            if !signers.iter().any(|s| s.pubkey() == k.pubkey()) {
+                signers.push(k);
+            }
+        }
+        self.send(&[ix], &signers)
     }
 
     fn resign_as(&mut self, who: &Keypair, period: u32, n: u16) -> Result<(), String> {
@@ -927,7 +939,8 @@ fn inv13_pause_lasts_72h_extension_and_both_company_resume() {
     e.extend_as(&b).unwrap();
     e.warp(20);
     expect_err(e.pay(NOV, "R-1"), "Paused");
-    e.resume_as(&d, &a, ResumeScope::PayerKey).unwrap();
+    let custodian = e.custodian.insecure_clone();
+    e.resume_full(&d, &a, Some(&custodian), ResumeScope::NoKeyLeaked).unwrap();
     e.pay(NOV, "R-1").unwrap();
 }
 
@@ -1506,7 +1519,7 @@ fn x06_no_statement_signing_until_both_companies_resume() {
     expect_err(e.propose(&d, DEC, 1, &[(n, 800 * U)], DEC31), "StatementsFrozenUntilResume");
     e.warp(PAUSE_SPAN + 1);
     expect_err(e.sign(&d, DEC, 1), "StatementsFrozenUntilResume");
-    e.resume_as(&d, &a, ResumeScope::PayerKey).unwrap();
+    e.resume_full(&d, &a, Some(&custodian), ResumeScope::NoKeyLeaked).unwrap();
     e.sign(&d, DEC, 1).unwrap();
 }
 
@@ -1544,4 +1557,38 @@ fn x08_collection_record_needs_two_debtor_keys() {
     let custodian = e.custodian.insecure_clone();
     e.pause_as(&custodian).unwrap();
     expect_err(e.record_collection(cod, 100 * U), "Paused");
+}
+
+#[test]
+fn x09_payer_scope_resume_requires_rotation() {
+    let mut e = Env::new();
+    let (freight, _, _) = e.november();
+    e.set_time(DEC31);
+    e.instruct(NOV, "R-1", 100 * U, &[(freight, 100 * U)]);
+    let (d, a) = (e.d_signer.insecure_clone(), e.c_a.insecure_clone());
+    let custodian = e.custodian.insecure_clone();
+    e.pause_as(&custodian).unwrap();
+    expect_err(e.resume_as(&d, &a, ResumeScope::PayerKey), "LeakedKeyNotRotated");
+    let (debtor, new_payer) = (e.debtor.insecure_clone(), Keypair::new());
+    e.svm.airdrop(&new_payer.pubkey(), 1_000_000_000).unwrap();
+    e.rotate_as(&debtor, Role::Payer, new_payer.pubkey()).unwrap();
+    e.warp(ROTATION_WAIT);
+    e.confirm_rotation_as(&debtor, true).unwrap();
+    e.resume_as(&d, &a, ResumeScope::PayerKey).unwrap();
+    expect_err(e.pay(NOV, "R-1"), "Unauthorized");
+    let a1 = e.a1;
+    e.pay_to_as(&new_payer, NOV, "R-1", a1).unwrap();
+}
+
+#[test]
+fn x10_no_key_leaked_resume_needs_custodian() {
+    let mut e = Env::new();
+    let (d, a) = (e.d_signer.insecure_clone(), e.c_a.insecure_clone());
+    let custodian = e.custodian.insecure_clone();
+    e.pause_as(&a).unwrap();
+    expect_err(e.resume_as(&d, &a, ResumeScope::NoKeyLeaked), "CustodianSignatureRequired");
+    let (stranger, _) = e.attacker();
+    expect_err(e.resume_full(&d, &a, Some(&stranger), ResumeScope::NoKeyLeaked), "CustodianSignatureRequired");
+    e.resume_full(&d, &a, Some(&custodian), ResumeScope::NoKeyLeaked).unwrap();
+    assert_eq!(e.pair_state().paused_at, 0);
 }

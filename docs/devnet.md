@@ -12,6 +12,8 @@
 | 허용 mint | Circle devnet USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` |
 | 금액 | 기획안 숫자 1 = 0.001 USDC (`UNIT=1000`). 장면 1의 2,000은 2 USDC |
 
+devnet 배포본(커밋 df450a5)에는 X09·X10 검사가 없다. 재배포 전까지 이 두 검사는 로컬(LiteSVM)에서만 확인한다.
+
 체인의 프로그램이 이 커밋의 빌드와 같은지는 이렇게 확인했다. 내려받은 데이터는 빌드 결과 길이만큼 잘라 비교했다(CLI 판에 따라 뒤에 0이 붙어 나올 수 있어서다).
 
 ```
