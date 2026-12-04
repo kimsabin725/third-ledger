@@ -1,6 +1,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import { getAccount } from "@solana/spl-token";
 import { program, conn, ROOT, PID, UNIT, PublicKey, fmt, chainTime, balance, settlementPda, versionPda } from "../scripts/lib.mjs";
 
 const PORT = Number(process.env.PORT ?? 5173);
@@ -24,8 +25,10 @@ function suspect(p, at, from, to) {
   return open || (Number(to) !== 0 && t >= Number(from) && t <= Number(to));
 }
 
-function verdict(i, s, versions, now, p, paidOn) {
+function verdict(i, s, versions, now, p, paidOn, payeeState) {
   const no = (text, code) => [`거절: ${text} (${code})`, "bad"];
+  if (!i.executed && !i.cancelled && payeeState === "missing") return no("수취 토큰 계정이 없음", "AccountNotInitialized");
+  if (!i.executed && !i.cancelled && payeeState === "wrong-mint") return no("수취 토큰 계정의 mint가 다름", "ConstraintTokenMint");
   if (p.pausedAt.toNumber() !== 0 && now < p.pauseUntil.toNumber()) return no("정지 중", "Paused");
   if (i.cancelled) return ["취소됨 (InstructionCancelled)", "off"];
   if (!i.approved) return ["미승인 (InstructionNotApproved)", "off"];
@@ -56,6 +59,7 @@ function verdict(i, s, versions, now, p, paidOn) {
   if (sum !== BigInt(i.amount)) return no("배분 합계가 지시 금액과 다름", "AllocationSumMismatch");
   const free = BigInt(p.identified) - BigInt(p.collectedOutstanding);
   if (BigInt(i.amount) > free) return no("금고의 명세 지급용 잔액 부족", "InsufficientIdentifiedFunds");
+  if (payeeState === "frozen") return no("수취 토큰 계정이 동결됨", "AccountFrozen");
   return ["지급 가능", "ok"];
 }
 
@@ -75,6 +79,14 @@ async function settlementView(pairKey, p, period, now) {
   const raw = BigInt(v.approvedTotal) - BigInt(s.paidTotal) - BigInt(v.heldTotal);
   const payable = before || raw < 0n ? 0n : raw;
   const notes = await Promise.all(v.lines.map((l) => program.account.note.fetch(l.note)));
+  let payeeState = "ok";
+  try {
+    const acct = await getAccount(conn, v.payee);
+    if (!acct.mint.equals(p.mint)) payeeState = "wrong-mint";
+    else if (acct.isFrozen) payeeState = "frozen";
+  } catch {
+    payeeState = "missing";
+  }
   const paidOn = new Map(s.notePaid.map((n) => [n.note.toBase58(), BigInt(n.paid)]));
   const instrs = (await program.account.payInstruction.all([{ memcmp: { offset: 8, bytes: sKey.toBase58() } }])).map((x) => x.account).sort((a, b) => a.requestNo.localeCompare(b.requestNo));
 
@@ -89,7 +101,7 @@ async function settlementView(pairKey, p, period, now) {
   }).join("");
   const verRows = versions.map((x) => `<tr class="${statusName(x.status)}"><td>v${x.number}</td><td>${statusName(x.status) === "active" ? "유효" : statusName(x.status) === "closed" ? "집행 종료" : "서명 대기"}</td><td class="n">${fmt(x.approvedTotal)}</td><td>${when(x.debtorSignedAt)}</td><td>${when(x.creditorSignedAt)}</td></tr>`).join("");
   const insRows = instrs.map((i) => {
-    const [t, c] = verdict(i, s, versions, now, p, paidOn);
+    const [t, c] = verdict(i, s, versions, now, p, paidOn, payeeState);
     return `<tr><td>${esc(i.requestNo)}</td><td class="n">${fmt(i.amount)}</td><td>v${i.version}</td><td class="${c}">${esc(t)}</td></tr>`;
   }).join("");
   return `<section>

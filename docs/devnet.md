@@ -12,7 +12,7 @@
 | 허용 mint | Circle devnet USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` |
 | 금액 | 기획안 숫자 1 = 0.001 USDC (`UNIT=1000`). 장면 1의 2,000은 2 USDC |
 
-devnet 배포본(커밋 df450a5)에는 X09·X10 검사가 없다. 재배포 전까지 이 두 검사는 로컬(LiteSVM)에서만 확인한다.
+devnet 배포본(커밋 df450a5)에는 X09·X10 검사가 없다. 이 배포본에서는 송금 키 범위로 정지를 풀 때 교체를 확인하지 않고, `NoKeyLeaked` 범위도 없다. 업그레이드 권한을 없앴으므로 이 두 검사를 체인에 올리려면 새 주소로 배포해야 하고, 그 전까지는 로컬(LiteSVM)에서만 확인한다. `cfc4d27`부터 Pair 계정 구조와 `resume` 계정이 배포본과 다르므로, 스크립트와 화면은 devnet에서 배포본 IDL(`idl/third_ledger-devnet-df450a5.json`, `df450a5`에서 빌드)을 읽는다. 화면의 판정 수정(`0be6ba0`)은 체인 밖 코드라 배포본과 상관없다.
 
 체인의 프로그램이 이 커밋의 빌드와 같은지는 이렇게 확인했다. 내려받은 데이터는 빌드 결과 길이만큼 잘라 비교했다(CLI 판에 따라 뒤에 0이 붙어 나올 수 있어서다).
 
@@ -28,7 +28,7 @@ solana program show 4AfGC7uUPQ3fM9K7AVD7LXASzsxxHTLPm4L811endrPu -u devnet
 # Authority: none
 ```
 
-리눅스에서는 `shasum -a 256` 대신 `sha256sum`을 쓴다. 해시는 배포본의 소스인 `df450a5`에서 빌드해야 맞는다. 그 뒤 커밋은 프로그램이 바뀌어 해시가 다르다.
+리눅스에서는 `shasum -a 256` 대신 `sha256sum`을 쓴다. 해시는 배포본의 소스인 `df450a5`에서 빌드해야 맞는다. `cfc4d27`부터는 프로그램이 바뀌어 해시가 다르다.
 
 빌드 해시는 빌드 환경(경로, 툴체인)에 따라 달라질 수 있다. 위 해시는 배포한 맥에서 `anchor build`로 만든 것이다. 제3자가 다른 환경에서 재현하려면 `solana-verify`로 고정된 컨테이너에서 빌드해 비교한다. 이번 배포본은 그 방식으로 빌드하지 않아서, 재현 빌드 해시가 위 값과 같다고 확인하지는 않았다.
 

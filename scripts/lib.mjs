@@ -13,7 +13,9 @@ export const RPC = process.env.RPC_URL ?? "http://127.0.0.1:8899";
 export const LOCAL = /127\.0\.0\.1|localhost/.test(RPC);
 export const KEYS = path.join(ROOT, ".keys", LOCAL ? "local" : "devnet");
 export const UNIT = BigInt(process.env.UNIT ?? (LOCAL ? "1000000" : "1000"));
-export const idl = JSON.parse(fs.readFileSync(path.join(ROOT, "target/idl/third_ledger.json"), "utf8"));
+const IDL_FILE = process.env.IDL ?? (LOCAL ? "target/idl/third_ledger.json" : "idl/third_ledger-devnet-df450a5.json");
+export const idl = JSON.parse(fs.readFileSync(path.join(ROOT, IDL_FILE), "utf8"));
+export const hasAccount = (ix, name) => idl.instructions.find((i) => i.name === ix)?.accounts.some((a) => a.name === name) ?? false;
 export const PID = new PublicKey(idl.address);
 async function patientFetch(url, init) {
   for (let i = 0; ; i++) {

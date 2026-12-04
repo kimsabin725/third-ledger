@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { program, conn, deployer, LOCAL, KEYS, Keypair, PublicKey, TOKEN_PROGRAM_ID, bn, usdc, fmt, sleep, chainTime, waitUntil, send, saveRun, log, balance, fund, ata, sha, versionPda, instrPda, settlementPda, vaultPda, createAssociatedTokenAccountIdempotentInstruction } from "./lib.mjs";
+import { program, conn, deployer, LOCAL, KEYS, hasAccount, Keypair, PublicKey, TOKEN_PROGRAM_ID, bn, usdc, fmt, sleep, chainTime, waitUntil, send, saveRun, log, balance, fund, ata, sha, versionPda, instrPda, settlementPda, vaultPda, createAssociatedTokenAccountIdempotentInstruction } from "./lib.mjs";
 
 const m = program.methods;
 const reject = (r) => console.log(`  거절: ${r.code}`);
@@ -26,7 +26,7 @@ if (process.argv[2] === "--finish") {
   const [ixPaused] = await payAs(ctx, k.newPayer, "R-2", a1);
   reject(await send("pay R-2 (새 송금 키, 정지 중)", ixPaused, [k.newPayer], { expectFail: true }));
   step("5-3", "양사 각 1인 해제. 송금 키만 유출됐으므로 기존 명세 그대로 재개");
-  await send("resume (B사 서명자 + A사 서명자, 범위: 송금 키)", await m.resume({ payerKey: {} }).accountsPartial({ debtorSigner: k.bSigner.publicKey, creditorSigner: k.aSigner1.publicKey, custodian: null, pair }).instruction(), [k.bSigner, k.aSigner1]);
+  await send("resume (B사 서명자 + A사 서명자, 범위: 송금 키)", await m.resume({ payerKey: {} }).accountsPartial({ debtorSigner: k.bSigner.publicKey, creditorSigner: k.aSigner1.publicKey, ...(hasAccount("resume", "custodian") ? { custodian: null } : {}), pair }).instruction(), [k.bSigner, k.aSigner1]);
   const [ixOld] = await payAs(ctx, k.payer, "R-2", a1);
   reject(await send("pay R-2 (유출된 옛 송금 키)", ixOld, [k.payer], { expectFail: true }));
   const before = await balance(a1);

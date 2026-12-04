@@ -1,0 +1,2688 @@
+{
+  "address": "4AfGC7uUPQ3fM9K7AVD7LXASzsxxHTLPm4L811endrPu",
+  "metadata": {
+    "name": "third_ledger",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Statement-bound USDC payout control for a forwarder pair"
+  },
+  "instructions": [
+    {
+      "name": "accept_pair",
+      "discriminator": [
+        249,
+        73,
+        35,
+        177,
+        202,
+        15,
+        202,
+        155
+      ],
+      "accounts": [
+        {
+          "name": "creditor",
+          "signer": true,
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "pair",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "roles",
+          "type": {
+            "defined": {
+              "name": "CreditorRoles"
+            }
+          }
+        },
+        {
+          "name": "payees",
+          "type": {
+            "vec": "pubkey"
+          }
+        }
+      ]
+    },
+    {
+      "name": "approve_instruction",
+      "discriminator": [
+        165,
+        74,
+        223,
+        204,
+        102,
+        65,
+        199,
+        112
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "relations": [
+            "settlement"
+          ]
+        },
+        {
+          "name": "settlement",
+          "relations": [
+            "instruction"
+          ]
+        },
+        {
+          "name": "instruction",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "cancel_instruction",
+      "discriminator": [
+        189,
+        67,
+        87,
+        101,
+        160,
+        77,
+        91,
+        23
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "relations": [
+            "settlement"
+          ]
+        },
+        {
+          "name": "settlement",
+          "relations": [
+            "instruction"
+          ]
+        },
+        {
+          "name": "instruction",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "cancel_payee",
+      "discriminator": [
+        188,
+        57,
+        14,
+        29,
+        175,
+        209,
+        26,
+        132
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "cancel_rotation",
+      "discriminator": [
+        33,
+        181,
+        25,
+        43,
+        100,
+        34,
+        56,
+        250
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "debtor_side",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "confirm_payee",
+      "discriminator": [
+        18,
+        197,
+        185,
+        184,
+        100,
+        11,
+        131,
+        51
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "confirm_rotation",
+      "discriminator": [
+        129,
+        37,
+        102,
+        15,
+        143,
+        35,
+        113,
+        246
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "debtor_side",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "create_instruction",
+      "discriminator": [
+        85,
+        23,
+        82,
+        129,
+        154,
+        184,
+        227,
+        49
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "relations": [
+            "settlement"
+          ]
+        },
+        {
+          "name": "settlement",
+          "relations": [
+            "version"
+          ]
+        },
+        {
+          "name": "version"
+        },
+        {
+          "name": "instruction",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  115,
+                  116,
+                  114,
+                  117,
+                  99,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "settlement"
+              },
+              {
+                "kind": "arg",
+                "path": "request_no"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "request_no",
+          "type": "string"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "allocs",
+          "type": {
+            "vec": {
+              "defined": {
+                "name": "Alloc"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_pair",
+      "discriminator": [
+        156,
+        190,
+        126,
+        151,
+        163,
+        62,
+        192,
+        220
+      ],
+      "accounts": [
+        {
+          "name": "debtor",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "creditor"
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "pair",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  105,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "debtor"
+              },
+              {
+                "kind": "account",
+                "path": "creditor"
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pair"
+              }
+            ]
+          }
+        },
+        {
+          "name": "debtor_refund"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "roles",
+          "type": {
+            "defined": {
+              "name": "DebtorRoles"
+            }
+          }
+        },
+        {
+          "name": "custodian",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "deposit",
+      "discriminator": [
+        242,
+        35,
+        198,
+        137,
+        82,
+        225,
+        242,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "debtor",
+          "signer": true,
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "pair",
+          "writable": true
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "from",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "extend_pause",
+      "discriminator": [
+        88,
+        193,
+        95,
+        37,
+        145,
+        150,
+        129,
+        52
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "hold",
+      "discriminator": [
+        83,
+        159,
+        208,
+        118,
+        203,
+        182,
+        239,
+        221
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "relations": [
+            "settlement"
+          ]
+        },
+        {
+          "name": "settlement",
+          "relations": [
+            "version"
+          ]
+        },
+        {
+          "name": "version",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "note",
+          "type": "pubkey"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "initialize",
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "program",
+          "address": "4AfGC7uUPQ3fM9K7AVD7LXASzsxxHTLPm4L811endrPu"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "open_settlement",
+      "discriminator": [
+        144,
+        15,
+        89,
+        242,
+        217,
+        186,
+        154,
+        38
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pair"
+        },
+        {
+          "name": "settlement",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  116,
+                  116,
+                  108,
+                  101,
+                  109,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pair"
+              },
+              {
+                "kind": "arg",
+                "path": "period"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "period",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "pause",
+      "discriminator": [
+        211,
+        22,
+        221,
+        251,
+        74,
+        121,
+        193,
+        47
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "pay",
+      "discriminator": [
+        119,
+        18,
+        216,
+        65,
+        192,
+        117,
+        122,
+        220
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true,
+          "relations": [
+            "settlement"
+          ]
+        },
+        {
+          "name": "settlement",
+          "writable": true,
+          "relations": [
+            "instruction"
+          ]
+        },
+        {
+          "name": "version",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  101,
+                  114,
+                  115,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "settlement"
+              },
+              {
+                "kind": "account",
+                "path": "instruction.version",
+                "account": "PayInstruction"
+              }
+            ]
+          }
+        },
+        {
+          "name": "instruction",
+          "writable": true
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "payee",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "propose_payee",
+      "discriminator": [
+        100,
+        222,
+        80,
+        222,
+        169,
+        144,
+        31,
+        23
+      ],
+      "accounts": [
+        {
+          "name": "signer_one",
+          "signer": true
+        },
+        {
+          "name": "signer_two",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "account",
+          "type": "pubkey"
+        },
+        {
+          "name": "remove",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "propose_rotation",
+      "discriminator": [
+        197,
+        43,
+        155,
+        169,
+        155,
+        75,
+        94,
+        125
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "role",
+          "type": {
+            "defined": {
+              "name": "Role"
+            }
+          }
+        },
+        {
+          "name": "new_key",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "propose_statement",
+      "discriminator": [
+        225,
+        31,
+        144,
+        186,
+        15,
+        71,
+        211,
+        85
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "relations": [
+            "settlement"
+          ]
+        },
+        {
+          "name": "settlement"
+        },
+        {
+          "name": "version",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  101,
+                  114,
+                  115,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "settlement"
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "number",
+          "type": "u16"
+        },
+        {
+          "name": "lines",
+          "type": {
+            "vec": {
+              "defined": {
+                "name": "Line"
+              }
+            }
+          }
+        },
+        {
+          "name": "payee",
+          "type": "pubkey"
+        },
+        {
+          "name": "payable_at",
+          "type": "i64"
+        },
+        {
+          "name": "method",
+          "type": {
+            "defined": {
+              "name": "PayMethod"
+            }
+          }
+        },
+        {
+          "name": "details_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "record_collection",
+      "discriminator": [
+        135,
+        171,
+        37,
+        16,
+        147,
+        185,
+        54,
+        10
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "approver",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true,
+          "relations": [
+            "note"
+          ]
+        },
+        {
+          "name": "note",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "record_unidentified",
+      "discriminator": [
+        16,
+        76,
+        131,
+        162,
+        182,
+        88,
+        140,
+        128
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "record",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  110,
+                  105,
+                  100,
+                  101,
+                  110,
+                  116,
+                  105,
+                  102,
+                  105,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pair"
+              },
+              {
+                "kind": "account",
+                "path": "pair.unidentified_count",
+                "account": "Pair"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "source",
+          "type": "pubkey"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "evidence",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "register_note",
+      "discriminator": [
+        178,
+        160,
+        144,
+        97,
+        158,
+        29,
+        83,
+        6
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pair"
+        },
+        {
+          "name": "note",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  111,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pair"
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "file_hash_record",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  97,
+                  115,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pair"
+              },
+              {
+                "kind": "arg",
+                "path": "file_hash"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "number",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": {
+            "defined": {
+              "name": "NoteKind"
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "file_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "request_remittance",
+      "discriminator": [
+        237,
+        186,
+        183,
+        15,
+        223,
+        90,
+        27,
+        29
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true,
+          "relations": [
+            "note"
+          ]
+        },
+        {
+          "name": "note",
+          "writable": true
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "payee",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "resign_statement",
+      "discriminator": [
+        108,
+        39,
+        62,
+        68,
+        98,
+        52,
+        135,
+        255
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "relations": [
+            "settlement"
+          ]
+        },
+        {
+          "name": "settlement",
+          "relations": [
+            "version"
+          ]
+        },
+        {
+          "name": "version",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "resume",
+      "discriminator": [
+        1,
+        166,
+        51,
+        170,
+        127,
+        32,
+        141,
+        206
+      ],
+      "accounts": [
+        {
+          "name": "debtor_signer",
+          "signer": true
+        },
+        {
+          "name": "creditor_signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "scope",
+          "type": {
+            "defined": {
+              "name": "ResumeScope"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "return_unidentified",
+      "discriminator": [
+        135,
+        24,
+        222,
+        206,
+        103,
+        87,
+        202,
+        120
+      ],
+      "accounts": [
+        {
+          "name": "debtor_signer",
+          "signer": true
+        },
+        {
+          "name": "creditor_signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true,
+          "relations": [
+            "record"
+          ]
+        },
+        {
+          "name": "record",
+          "writable": true
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "destination",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "sign_statement",
+      "discriminator": [
+        40,
+        127,
+        236,
+        194,
+        14,
+        118,
+        64,
+        27
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true,
+          "relations": [
+            "settlement"
+          ]
+        },
+        {
+          "name": "settlement",
+          "writable": true
+        },
+        {
+          "name": "version",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  101,
+                  114,
+                  115,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "settlement"
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "prev_version",
+          "writable": true,
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "number",
+          "type": "u16"
+        },
+        {
+          "name": "terms",
+          "type": {
+            "defined": {
+              "name": "SignedTerms"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "withdraw_excess",
+      "discriminator": [
+        105,
+        150,
+        83,
+        48,
+        40,
+        91,
+        174,
+        190
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "approver",
+          "signer": true
+        },
+        {
+          "name": "pair",
+          "writable": true
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "relations": [
+            "pair"
+          ]
+        },
+        {
+          "name": "destination",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Config",
+      "discriminator": [
+        155,
+        12,
+        170,
+        224,
+        30,
+        250,
+        204,
+        130
+      ]
+    },
+    {
+      "name": "FileHash",
+      "discriminator": [
+        191,
+        3,
+        57,
+        213,
+        235,
+        177,
+        145,
+        220
+      ]
+    },
+    {
+      "name": "Note",
+      "discriminator": [
+        203,
+        75,
+        252,
+        196,
+        81,
+        210,
+        122,
+        126
+      ]
+    },
+    {
+      "name": "Pair",
+      "discriminator": [
+        85,
+        72,
+        49,
+        176,
+        182,
+        228,
+        141,
+        82
+      ]
+    },
+    {
+      "name": "PayInstruction",
+      "discriminator": [
+        17,
+        224,
+        0,
+        74,
+        160,
+        76,
+        82,
+        138
+      ]
+    },
+    {
+      "name": "Settlement",
+      "discriminator": [
+        55,
+        11,
+        219,
+        33,
+        36,
+        136,
+        40,
+        182
+      ]
+    },
+    {
+      "name": "Unidentified",
+      "discriminator": [
+        246,
+        73,
+        48,
+        246,
+        15,
+        232,
+        11,
+        177
+      ]
+    },
+    {
+      "name": "Version",
+      "discriminator": [
+        234,
+        4,
+        254,
+        42,
+        242,
+        196,
+        136,
+        199
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "NotUpgradeAuthority",
+      "msg": "only the upgrade authority can initialize"
+    },
+    {
+      "code": 6001,
+      "name": "MintNotAllowed",
+      "msg": "mint is not on the allow list"
+    },
+    {
+      "code": 6002,
+      "name": "PairNotActive",
+      "msg": "pair is not active"
+    },
+    {
+      "code": 6003,
+      "name": "PairAlreadyActive",
+      "msg": "pair already accepted"
+    },
+    {
+      "code": 6004,
+      "name": "KeyReuse",
+      "msg": "role keys must be distinct"
+    },
+    {
+      "code": 6005,
+      "name": "Unauthorized",
+      "msg": "signer does not hold this role"
+    },
+    {
+      "code": 6006,
+      "name": "TooMany",
+      "msg": "too many entries"
+    },
+    {
+      "code": 6007,
+      "name": "TextTooLong",
+      "msg": "text too long"
+    },
+    {
+      "code": 6008,
+      "name": "ZeroAmount",
+      "msg": "amount must be positive"
+    },
+    {
+      "code": 6009,
+      "name": "Overflow",
+      "msg": "arithmetic overflow"
+    },
+    {
+      "code": 6010,
+      "name": "DuplicateNote",
+      "msg": "debit note number already registered"
+    },
+    {
+      "code": 6011,
+      "name": "DuplicateFileHash",
+      "msg": "same file hash already registered under another number"
+    },
+    {
+      "code": 6012,
+      "name": "SettlementExists",
+      "msg": "settlement key already has a statement"
+    },
+    {
+      "code": 6013,
+      "name": "BadVersionNumber",
+      "msg": "version number must follow the current version"
+    },
+    {
+      "code": 6014,
+      "name": "MethodNotSupported",
+      "msg": "only USDC payout is supported"
+    },
+    {
+      "code": 6015,
+      "name": "PayeeNotRegistered",
+      "msg": "payee is not on the creditor's registered list"
+    },
+    {
+      "code": 6016,
+      "name": "NotProposed",
+      "msg": "statement is not open for signing"
+    },
+    {
+      "code": 6017,
+      "name": "AlreadySigned",
+      "msg": "this company already signed"
+    },
+    {
+      "code": 6018,
+      "name": "CounterpartySignatureRequired",
+      "msg": "new version needs the other company's signature"
+    },
+    {
+      "code": 6019,
+      "name": "NoteAccountsMismatch",
+      "msg": "note accounts do not match the statement lines"
+    },
+    {
+      "code": 6020,
+      "name": "NoteWrongPair",
+      "msg": "note belongs to another pair"
+    },
+    {
+      "code": 6021,
+      "name": "NoteAlreadyUsed",
+      "msg": "note is already used in another settlement"
+    },
+    {
+      "code": 6022,
+      "name": "NoteKindMismatch",
+      "msg": "only service notes go into a statement"
+    },
+    {
+      "code": 6023,
+      "name": "LineExceedsNote",
+      "msg": "line amount exceeds the note amount"
+    },
+    {
+      "code": 6024,
+      "name": "DuplicateLine",
+      "msg": "duplicate note in lines"
+    },
+    {
+      "code": 6025,
+      "name": "NoActiveStatement",
+      "msg": "no active statement"
+    },
+    {
+      "code": 6026,
+      "name": "InstructionExists",
+      "msg": "instruction already exists for this request number"
+    },
+    {
+      "code": 6027,
+      "name": "AllocationSumMismatch",
+      "msg": "allocations must sum to the instruction amount"
+    },
+    {
+      "code": 6028,
+      "name": "NoteNotInStatement",
+      "msg": "note is not in the current statement"
+    },
+    {
+      "code": 6029,
+      "name": "ExceedsNoteLimit",
+      "msg": "allocation exceeds the note's approved minus held minus paid"
+    },
+    {
+      "code": 6030,
+      "name": "InstructionNotApproved",
+      "msg": "instruction is not approved"
+    },
+    {
+      "code": 6031,
+      "name": "InstructionAlreadyExecuted",
+      "msg": "instruction already executed"
+    },
+    {
+      "code": 6032,
+      "name": "InstructionCancelled",
+      "msg": "instruction was cancelled"
+    },
+    {
+      "code": 6033,
+      "name": "InstructionVersionClosed",
+      "msg": "instruction is bound to a closed statement version"
+    },
+    {
+      "code": 6034,
+      "name": "BeforePayableDate",
+      "msg": "before the payable date"
+    },
+    {
+      "code": 6035,
+      "name": "SuspectStatementNeedsResign",
+      "msg": "statement signed in the suspect window must be re-signed"
+    },
+    {
+      "code": 6036,
+      "name": "DuplicateMutableAccount",
+      "msg": "same account passed twice"
+    },
+    {
+      "code": 6037,
+      "name": "PayeeMismatch",
+      "msg": "payee is not the statement's payee"
+    },
+    {
+      "code": 6038,
+      "name": "ExceedsPayable",
+      "msg": "amount exceeds today's payable amount"
+    },
+    {
+      "code": 6039,
+      "name": "InsufficientIdentifiedFunds",
+      "msg": "vault does not hold enough identified funds"
+    },
+    {
+      "code": 6040,
+      "name": "Paused",
+      "msg": "payouts are paused"
+    },
+    {
+      "code": 6041,
+      "name": "AlreadyPaused",
+      "msg": "already paused"
+    },
+    {
+      "code": 6042,
+      "name": "NotPaused",
+      "msg": "not paused"
+    },
+    {
+      "code": 6043,
+      "name": "PauseExtensionNeedsOtherSigner",
+      "msg": "extension needs a different signer"
+    },
+    {
+      "code": 6044,
+      "name": "ResumeNeedsBothCompanies",
+      "msg": "resume needs one signer from each company"
+    },
+    {
+      "code": 6045,
+      "name": "HoldExceedsUnpaid",
+      "msg": "hold exceeds the unpaid approved amount"
+    },
+    {
+      "code": 6046,
+      "name": "NoteInStatement",
+      "msg": "note is bound to a statement"
+    },
+    {
+      "code": 6047,
+      "name": "NoteNotCollectedKind",
+      "msg": "note is not a collected-on-behalf item"
+    },
+    {
+      "code": 6048,
+      "name": "ExceedsCollected",
+      "msg": "amount exceeds recorded collections not yet remitted"
+    },
+    {
+      "code": 6049,
+      "name": "ExceedsUnidentified",
+      "msg": "amount exceeds the unrecorded unidentified balance"
+    },
+    {
+      "code": 6050,
+      "name": "UnidentifiedSourceMismatch",
+      "msg": "refund must go to the original source token account"
+    },
+    {
+      "code": 6051,
+      "name": "AlreadyReturned",
+      "msg": "already returned"
+    },
+    {
+      "code": 6052,
+      "name": "ExceedsWithdrawable",
+      "msg": "amount exceeds the withdrawable excess"
+    },
+    {
+      "code": 6053,
+      "name": "RefundAccountMismatch",
+      "msg": "withdrawal must go to the debtor's registered account"
+    },
+    {
+      "code": 6054,
+      "name": "CreditorTwoSignersRequired",
+      "msg": "payee change needs both creditor signers"
+    },
+    {
+      "code": 6055,
+      "name": "PayeeChangePending",
+      "msg": "a payee change is already pending"
+    },
+    {
+      "code": 6056,
+      "name": "NoPendingPayee",
+      "msg": "no pending payee change"
+    },
+    {
+      "code": 6057,
+      "name": "PayeeChangeWaiting",
+      "msg": "payee change is still in its waiting period"
+    },
+    {
+      "code": 6058,
+      "name": "NotOwnCompanyRole",
+      "msg": "signer may only rotate its own company's keys"
+    },
+    {
+      "code": 6059,
+      "name": "RotationPending",
+      "msg": "a key rotation is already pending"
+    },
+    {
+      "code": 6060,
+      "name": "NoPendingRotation",
+      "msg": "no pending rotation"
+    },
+    {
+      "code": 6061,
+      "name": "RotationWaiting",
+      "msg": "rotation is still in its waiting period"
+    },
+    {
+      "code": 6062,
+      "name": "SameSigner",
+      "msg": "two different approvers required"
+    },
+    {
+      "code": 6063,
+      "name": "NothingToResign",
+      "msg": "nothing to re-sign"
+    },
+    {
+      "code": 6064,
+      "name": "TermsChanged",
+      "msg": "statement terms changed after you reviewed them"
+    },
+    {
+      "code": 6065,
+      "name": "LeakedKeyNotRotated",
+      "msg": "leaked statement key must be rotated before resuming"
+    },
+    {
+      "code": 6066,
+      "name": "BadRefundAccount",
+      "msg": "refund account must be the debtor's own and not the vault"
+    },
+    {
+      "code": 6067,
+      "name": "StatementsFrozenUntilResume",
+      "msg": "statements cannot be proposed or signed until both companies resume"
+    }
+  ],
+  "types": [
+    {
+      "name": "Alloc",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "note",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Config",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreditorRoles",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "signer_a",
+            "type": "pubkey"
+          },
+          {
+            "name": "signer_b",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DebtorRoles",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "signer",
+            "type": "pubkey"
+          },
+          {
+            "name": "instructor",
+            "type": "pubkey"
+          },
+          {
+            "name": "approver",
+            "type": "pubkey"
+          },
+          {
+            "name": "payer",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FileHash",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "note",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Line",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "note",
+            "type": "pubkey"
+          },
+          {
+            "name": "approved",
+            "type": "u64"
+          },
+          {
+            "name": "held",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Note",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pair",
+            "type": "pubkey"
+          },
+          {
+            "name": "number",
+            "type": "string"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "NoteKind"
+              }
+            }
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "file_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "settlement",
+            "type": "pubkey"
+          },
+          {
+            "name": "collected",
+            "type": "u64"
+          },
+          {
+            "name": "remitted",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NoteKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Service"
+          },
+          {
+            "name": "Collected"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NotePaid",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "note",
+            "type": "pubkey"
+          },
+          {
+            "name": "paid",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pair",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "debtor",
+            "type": "pubkey"
+          },
+          {
+            "name": "creditor",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "custodian",
+            "type": "pubkey"
+          },
+          {
+            "name": "debtor_refund",
+            "type": "pubkey"
+          },
+          {
+            "name": "active",
+            "type": "bool"
+          },
+          {
+            "name": "debtor_roles",
+            "type": {
+              "defined": {
+                "name": "DebtorRoles"
+              }
+            }
+          },
+          {
+            "name": "creditor_roles",
+            "type": {
+              "defined": {
+                "name": "CreditorRoles"
+              }
+            }
+          },
+          {
+            "name": "payees",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "pending_payee",
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "PendingPayee"
+                }
+              }
+            }
+          },
+          {
+            "name": "pending_debtor_rotation",
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "PendingRotation"
+                }
+              }
+            }
+          },
+          {
+            "name": "pending_creditor_rotation",
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "PendingRotation"
+                }
+              }
+            }
+          },
+          {
+            "name": "paused_at",
+            "type": "i64"
+          },
+          {
+            "name": "pause_until",
+            "type": "i64"
+          },
+          {
+            "name": "paused_by",
+            "type": "pubkey"
+          },
+          {
+            "name": "pause_debtor_signer",
+            "type": "pubkey"
+          },
+          {
+            "name": "pause_creditor_a",
+            "type": "pubkey"
+          },
+          {
+            "name": "pause_creditor_b",
+            "type": "pubkey"
+          },
+          {
+            "name": "debtor_suspect_from",
+            "type": "i64"
+          },
+          {
+            "name": "debtor_suspect_to",
+            "type": "i64"
+          },
+          {
+            "name": "creditor_suspect_from",
+            "type": "i64"
+          },
+          {
+            "name": "creditor_suspect_to",
+            "type": "i64"
+          },
+          {
+            "name": "identified",
+            "type": "u64"
+          },
+          {
+            "name": "committed",
+            "type": "u64"
+          },
+          {
+            "name": "collected_outstanding",
+            "type": "u64"
+          },
+          {
+            "name": "unidentified_recorded",
+            "type": "u64"
+          },
+          {
+            "name": "unidentified_count",
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "vault_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PayInstruction",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "settlement",
+            "type": "pubkey"
+          },
+          {
+            "name": "request_no",
+            "type": "string"
+          },
+          {
+            "name": "version",
+            "type": "u16"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "allocs",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "Alloc"
+                }
+              }
+            }
+          },
+          {
+            "name": "approved",
+            "type": "bool"
+          },
+          {
+            "name": "executed",
+            "type": "bool"
+          },
+          {
+            "name": "cancelled",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PayMethod",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "UsdcOnly"
+          },
+          {
+            "name": "Mixed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PendingPayee",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "account",
+            "type": "pubkey"
+          },
+          {
+            "name": "remove",
+            "type": "bool"
+          },
+          {
+            "name": "ready_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PendingRotation",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "role",
+            "type": {
+              "defined": {
+                "name": "Role"
+              }
+            }
+          },
+          {
+            "name": "new_key",
+            "type": "pubkey"
+          },
+          {
+            "name": "ready_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ResumeScope",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "PayerKey"
+          },
+          {
+            "name": "DebtorStatementKey"
+          },
+          {
+            "name": "CreditorSignerAKey"
+          },
+          {
+            "name": "CreditorSignerBKey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Role",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "DebtorSigner"
+          },
+          {
+            "name": "Instructor"
+          },
+          {
+            "name": "Approver"
+          },
+          {
+            "name": "Payer"
+          },
+          {
+            "name": "CreditorSignerA"
+          },
+          {
+            "name": "CreditorSignerB"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Settlement",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pair",
+            "type": "pubkey"
+          },
+          {
+            "name": "period",
+            "type": "u32"
+          },
+          {
+            "name": "current_version",
+            "type": "u16"
+          },
+          {
+            "name": "paid_total",
+            "type": "u64"
+          },
+          {
+            "name": "outstanding",
+            "type": "u64"
+          },
+          {
+            "name": "overpaid",
+            "type": "u64"
+          },
+          {
+            "name": "note_paid",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "NotePaid"
+                }
+              }
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SignedTerms",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "revision",
+            "type": "u32"
+          },
+          {
+            "name": "approved_total",
+            "type": "u64"
+          },
+          {
+            "name": "payee",
+            "type": "pubkey"
+          },
+          {
+            "name": "payable_at",
+            "type": "i64"
+          },
+          {
+            "name": "details_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Unidentified",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pair",
+            "type": "pubkey"
+          },
+          {
+            "name": "index",
+            "type": "u32"
+          },
+          {
+            "name": "source",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "evidence",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "returned",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Version",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "settlement",
+            "type": "pubkey"
+          },
+          {
+            "name": "number",
+            "type": "u16"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "VersionStatus"
+              }
+            }
+          },
+          {
+            "name": "revision",
+            "type": "u32"
+          },
+          {
+            "name": "approved_total",
+            "type": "u64"
+          },
+          {
+            "name": "held_total",
+            "type": "u64"
+          },
+          {
+            "name": "lines",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "Line"
+                }
+              }
+            }
+          },
+          {
+            "name": "payee",
+            "type": "pubkey"
+          },
+          {
+            "name": "payable_at",
+            "type": "i64"
+          },
+          {
+            "name": "method",
+            "type": {
+              "defined": {
+                "name": "PayMethod"
+              }
+            }
+          },
+          {
+            "name": "details_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "debtor_signed_at",
+            "type": "i64"
+          },
+          {
+            "name": "creditor_signed_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VersionStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Proposed"
+          },
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Closed"
+          }
+        ]
+      }
+    }
+  ]
+}

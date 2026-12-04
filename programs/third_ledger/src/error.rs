@@ -132,7 +132,7 @@ pub enum ErrorCode {
     NothingToResign,
     #[msg("statement terms changed after you reviewed them")]
     TermsChanged,
-    #[msg("leaked statement key must be rotated before resuming")]
+    #[msg("the leaked key named in the resume scope must be rotated first")]
     LeakedKeyNotRotated,
     #[msg("refund account must be the debtor's own and not the vault")]
     BadRefundAccount,
