@@ -17,14 +17,25 @@ devnet 배포본(커밋 df450a5)에는 X09·X10 검사가 없다. 재배포 전�
 체인의 프로그램이 이 커밋의 빌드와 같은지는 이렇게 확인했다. 내려받은 데이터는 빌드 결과 길이만큼 잘라 비교했다(CLI 판에 따라 뒤에 0이 붙어 나올 수 있어서다).
 
 ```
+git checkout df450a5
 anchor build
 solana program dump 4AfGC7uUPQ3fM9K7AVD7LXASzsxxHTLPm4L811endrPu onchain.so -u devnet
-head -c $(stat -f%z target/deploy/third_ledger.so) onchain.so | shasum -a 256
+head -c $(wc -c < target/deploy/third_ledger.so) onchain.so | shasum -a 256
 shasum -a 256 target/deploy/third_ledger.so
 # 둘 다 8a905322ae6d898d9489a2baa85dbb6939cc6152cc65b8eb542779df35c517d8
 
 solana program show 4AfGC7uUPQ3fM9K7AVD7LXASzsxxHTLPm4L811endrPu -u devnet
 # Authority: none
+```
+
+리눅스에서는 `shasum -a 256` 대신 `sha256sum`을 쓴다. 해시는 배포본의 소스인 `df450a5`에서 빌드해야 맞는다. 그 뒤 커밋은 프로그램이 바뀌어 해시가 다르다.
+
+빌드 해시는 빌드 환경(경로, 툴체인)에 따라 달라질 수 있다. 위 해시는 배포한 맥에서 `anchor build`로 만든 것이다. 제3자가 다른 환경에서 재현하려면 `solana-verify`로 고정된 컨테이너에서 빌드해 비교한다. 이번 배포본은 그 방식으로 빌드하지 않아서, 재현 빌드 해시가 위 값과 같다고 확인하지는 않았다.
+
+```
+solana-verify build
+solana-verify get-executable-hash target/deploy/third_ledger.so
+solana-verify get-program-hash -u devnet 4AfGC7uUPQ3fM9K7AVD7LXASzsxxHTLPm4L811endrPu
 ```
 
 권한을 없앤 뒤 다시 배포하려 하면 CLI가 "is no longer upgradeable"로 멈춘다. 이 거절은 CLI가 체인의 권한 상태를 읽고 보내기 전에 낸 것이다. 체인에서 거절되는 업그레이드 트랜잭션은 LiteSVM 테스트 T23으로 확인했다.
