@@ -9,7 +9,7 @@ pub use constants::*;
 pub use instructions::*;
 pub use state::*;
 
-declare_id!("4AfGC7uUPQ3fM9K7AVD7LXASzsxxHTLPm4L811endrPu");
+declare_id!("BLVrLLxUTJPiJJtvHMp4FSrfXGrX3rrRk8Sd9HdMd9Rx");
 
 #[program]
 pub mod third_ledger {

@@ -45,7 +45,7 @@ const { k, mint, pair, vault, settlement, a1, bUsdc, note, propose, sign, create
 const payableAt = (await chainTime()) + ctx.DELAY;
 await propose(k.aSigner1, 1, [[note.운임, 1_000], [note.하역, 600], [note.서류, 400]], payableAt);
 await sign(k.bSigner, 1);
-await send("deposit 2,000", await m.deposit(usdc(2_000)).accountsPartial({ debtor: k.B.publicKey, pair, mint, from: bUsdc, vault, tokenProgram: TOKEN_PROGRAM_ID }).instruction(), [k.B]);
+await send("deposit 1,000", await m.deposit(usdc(1_000)).accountsPartial({ debtor: k.B.publicKey, pair, mint, from: bUsdc, vault, tokenProgram: TOKEN_PROGRAM_ID }).instruction(), [k.B]);
 await waitUntil(payableAt);
 await create("R-1", 500, [[note.운임, 500]]);
 await approve("R-1");

@@ -5,10 +5,10 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-third_ledger = "4AfGC7uUPQ3fM9K7AVD7LXASzsxxHTLPm4L811endrPu"
+third_ledger = "BLVrLLxUTJPiJJtvHMp4FSrfXGrX3rrRk8Sd9HdMd9Rx"
 
 [programs.devnet]
-third_ledger = "4AfGC7uUPQ3fM9K7AVD7LXASzsxxHTLPm4L811endrPu"
+third_ledger = "BLVrLLxUTJPiJJtvHMp4FSrfXGrX3rrRk8Sd9HdMd9Rx"
 
 [provider]
 cluster = "localnet"
