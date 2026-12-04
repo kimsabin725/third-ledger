@@ -20,3 +20,37 @@ FUZZ_CASES=256 FUZZ_STEPS=96 cargo test --test fuzz -- --nocapture
 ```
 
 기본값은 4케이스 × 40단계다. 기본 테스트 본문은 이번 실행에서 2.87초 걸렸다. 가능한 모든 순서와 금액을 증명하는 테스트는 아니다.
+
+## 긴 실행 결과
+
+테스트 소스 커밋은 `36ec1d3`이다. 위 명령의 256케이스 × 96단계에서 24576단계를 실행했다. 성공 10636회, 거절 13940회, 속성 검사 실패 0회다. 테스트 본문은 327.33초 걸렸다. 아래 집계에 준비 단계는 포함하지 않는다. 시계 이동도 한 행동으로 센다.
+
+| 행동 | 성공 | 거절 |
+|---|---:|---:|
+| approve | 310 | 807 |
+| cancel | 147 | 727 |
+| cancel_payee | 411 | 524 |
+| cancel_rotation | 421 | 539 |
+| clock | 1003 | 0 |
+| confirm_payee | 115 | 835 |
+| confirm_rotation | 146 | 875 |
+| create | 694 | 477 |
+| deposit | 941 | 0 |
+| direct | 935 | 0 |
+| extend | 298 | 634 |
+| hold | 601 | 321 |
+| pause | 494 | 518 |
+| pay | 256 | 872 |
+| propose | 302 | 678 |
+| propose_payee | 650 | 333 |
+| propose_rotation | 683 | 348 |
+| record_collection | 452 | 474 |
+| record_unidentified | 498 | 483 |
+| remit | 206 | 708 |
+| resign | 65 | 904 |
+| resume | 241 | 728 |
+| return_unidentified | 142 | 808 |
+| sign | 157 | 800 |
+| withdraw | 468 | 547 |
+
+성공한 지급 256회는 각 케이스 앞의 정상 순서에서 나왔다. 이후 임의 순서에서 시도한 지급은 모두 거절됐다. 표의 지급 성공을 임의 순서만으로 정상 지급 경로를 찾아낸 횟수로 해석할 수 없다.

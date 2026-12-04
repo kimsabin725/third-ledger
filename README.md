@@ -8,6 +8,10 @@ Busan Blockchain Hackathon 2026 Secure the Chain 트랙 출품작.
 - 누가 무엇을 어떤 과정으로 주고받았는지: [`history/PROCESS.md`](history/PROCESS.md)
 - 공격 테스트 T01–T27, X01–X10 결과: [`docs/attack-tests.md`](docs/attack-tests.md)
 - [키별 최대 피해와 미식별 입금의 반환 조건](docs/threat-model.md)
+- [무작위 순서 테스트와 실행 결과](docs/fuzz.md)
+- [재현 가능한 빌드](docs/verifiable-build.md)
+- [관리자 콘솔과 브라우저 서명](docs/admin-console.md)
+- [감시자 규칙과 로컬 데모](docs/watcher.md)
 - devnet 프로그램 `BLVrLLxUTJPiJJtvHMp4FSrfXGrX3rrRk8Sd9HdMd9Rx`(업그레이드 권한 없음, X01–X10 포함)과 장면 실행 트랜잭션: [`docs/devnet.md`](docs/devnet.md)
 
 ## 빌드와 테스트
