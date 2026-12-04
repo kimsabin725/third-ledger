@@ -1,5 +1,5 @@
 import { verdict } from "./verdict.mjs";
-import { displayAmount as fmt } from "./usdc.mjs";
+import { displayAmount as fmt, formatUsdc } from "./usdc.mjs";
 import { serveAdmin } from "./admin/router.mjs";
 import http from "node:http";
 import fs from "node:fs";
@@ -54,23 +54,23 @@ async function settlementView(pairKey, p, period, now) {
   const lineRows = v.lines.map((l, i) => {
     const paid = paidOn.get(l.note.toBase58()) ?? 0n;
     const left = BigInt(l.approved) - BigInt(l.held) - paid;
-    return `<tr><td>${esc(notes[i].number)}</td><td class="n">${fmt(l.approved)}</td><td class="n">${fmt(l.held)}</td><td class="n">${fmt(paid)}</td><td class="n">${fmt(left > 0n ? left : 0n)}</td></tr>`;
+    return `<tr><td>${esc(notes[i].number)}</td><td class="n">${formatUsdc(l.approved)}</td><td class="n">${formatUsdc(l.held)}</td><td class="n">${formatUsdc(paid)}</td><td class="n">${formatUsdc(left > 0n ? left : 0n)}</td></tr>`;
   }).join("");
-  const verRows = versions.map((x) => `<tr class="${statusName(x.status)}"><td>v${x.number}</td><td>${statusName(x.status) === "active" ? "유효" : statusName(x.status) === "closed" ? "집행 종료" : "서명 대기"}</td><td class="n">${fmt(x.approvedTotal)}</td><td>${when(x.debtorSignedAt)}</td><td>${when(x.creditorSignedAt)}</td></tr>`).join("");
+  const verRows = versions.map((x) => `<tr class="${statusName(x.status)}"><td>v${x.number}</td><td>${statusName(x.status) === "active" ? "유효" : statusName(x.status) === "closed" ? "집행 종료" : "서명 대기"}</td><td class="n">${formatUsdc(x.approvedTotal)}</td><td>${when(x.debtorSignedAt)}</td><td>${when(x.creditorSignedAt)}</td></tr>`).join("");
   const insRows = instrs.map((i) => {
     const [t, c] = verdict(i, s, versions, now, p, paidOn, payeeState);
-    return `<tr><td>${esc(i.requestNo)}</td><td class="n">${fmt(i.amount)}</td><td>v${i.version}</td><td class="${c}">${esc(t)}</td></tr>`;
+    return `<tr><td>${esc(i.requestNo)}</td><td class="n">${formatUsdc(i.amount)}</td><td>v${i.version}</td><td class="${c}">${esc(t)}</td></tr>`;
   }).join("");
   return `<section>
   <h2>${period} 정산 건 · 현재 v${s.currentVersion}</h2>
   <div class="tiles">${tiles}</div>
   <p class="muted">지급 가능일 ${when(v.payableAt)} · 수취 계정 ${short(v.payee)} · 지급 수단 USDC</p>
-  <h3>화물별 (debit note)</h3>
+  <h3>화물별 (USDC)</h3>
   <table><tr><th>번호</th><th class="n">현재 승인</th><th class="n">보류</th><th class="n">입금 누계</th><th class="n">남은 금액</th></tr>${lineRows}</table>
   <h3>명세 버전</h3>
-  <table><tr><th>버전</th><th>상태</th><th class="n">승인</th><th>채무자 서명</th><th>채권자 서명</th></tr>${verRows}</table>
+  <table><tr><th>버전</th><th>상태</th><th class="n">승인 (USDC)</th><th>채무자 서명</th><th>채권자 서명</th></tr>${verRows}</table>
   <h3>지급 지시 (지금 누르면)</h3>
-  <table><tr><th>송금 요청</th><th class="n">금액</th><th>묶인 버전</th><th>결과</th></tr>${insRows || `<tr><td colspan="4" class="muted">없음</td></tr>`}</table>
+  <table><tr><th>송금 요청</th><th class="n">금액 (USDC)</th><th>묶인 버전</th><th>결과</th></tr>${insRows || `<tr><td colspan="4" class="muted">없음</td></tr>`}</table>
 </section>`;
 }
 

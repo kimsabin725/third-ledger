@@ -25,14 +25,14 @@
     <div class="lookup"><label for="pair">거래 쌍</label><input id="pair" autocomplete="off" spellcheck="false" placeholder="거래 쌍 주소 입력"><button id="load">상태 조회</button></div>
     <p id="status" role="status"></p>
     <div class="metrics">
-      <article class="metric primary"><span>누적 지급액</span><strong><b id="paidMetric">—</b> <small class="metric-unit"></small></strong><em>전체 정산 건의 기지급 합계</em></article>
-      <article class="metric"><span>금고 잔액</span><strong><b id="vaultMetric">—</b> <small class="metric-unit"></small></strong><em>지급 금고의 토큰 잔액</em></article>
+      <article class="metric primary"><span>누적 지급액</span><strong><b id="paidMetric">—</b> <small>USDC</small></strong><em>전체 정산 건의 기지급 합계</em></article>
+      <article class="metric"><span>금고 잔액</span><strong><b id="vaultMetric">—</b> <small>USDC</small></strong><em>지급 금고의 토큰 잔액</em></article>
       <article class="metric"><span>거래 쌍 상태</span><strong id="pauseMetric">—</strong><em id="changeMetric">거래 쌍을 조회하세요</em></article>
     </div>
   </section>
   <section class="card" id="ledger-section">
     <div class="section-head"><div><h2>정산 장부</h2></div><span class="counter" id="settlementCount">—</span></div>
-    <div class="table-wrap"><table><thead><tr><th>정산 기간</th><th>명세 버전</th><th>기지급액</th><th>장부</th></tr></thead><tbody id="summaryRows"><tr><td colspan="4">거래 쌍을 조회하세요.</td></tr></tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>정산 기간</th><th>명세 버전</th><th>기지급액 (USDC)</th><th>장부</th></tr></thead><tbody id="summaryRows"><tr><td colspan="4">거래 쌍을 조회하세요.</td></tr></tbody></table></div>
     <details class="drill"><summary>정산 건과 지급 지시 판정</summary><label>정산 기간 <select id="period"></select></label><iframe hidden sandbox id="settlements" title="정산 건과 지급 지시"></iframe><a id="ledger" target="_blank" rel="noopener">읽기 전용 화면 열기 ↗</a></details>
   </section>
   <section class="card" id="monitor"><div class="section-head"><div><h2>감시자 알림</h2></div><span class="counter" id="alertCount">—</span></div><div id="alerts" class="alerts">거래 쌍을 조회하세요.</div></section>
