@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { clusterFor } from "../app/cluster.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
@@ -28,8 +29,7 @@ async function signatures(address, since) {
 
 export async function watch({ pairs, key, apiKey, models, once = false, decide = judge }) {
   const genesis = await conn.getGenesisHash();
-  const local = ["127.0.0.1","localhost","[::1]"].includes(new URL(conn.rpcEndpoint).hostname);
-  if (genesis === "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" || (!local && genesis !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1")) throw new Error("로컬 체인과 devnet 전용이다.");
+  if (!["local","devnet"].includes(clusterFor(genesis, conn.rpcEndpoint))) throw new Error("로컬 체인과 devnet 전용이다.");
   fs.mkdirSync(logDir, { recursive: true, mode: 0o700 });
   const file = path.join(logDir, genesis + ".jsonl");
   const history = [], seen = new Map(), oldKeys = new Map();

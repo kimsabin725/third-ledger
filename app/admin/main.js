@@ -1,4 +1,5 @@
 import { Buffer } from "buffer";
+import { clusterFor } from "../cluster.mjs";
 import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import { BorshInstructionCoder } from "@anchor-lang/core/dist/esm/coder/borsh/instruction.js";
 import { BorshAccountsCoder } from "@anchor-lang/core/dist/esm/coder/borsh/accounts.js";
@@ -87,8 +88,7 @@ async function load() {
 async function allowedNetwork() {
   if (config.idl.address !== approvedProgram) throw new Error("프로그램 ID가 다릅니다.");
   const genesis = await conn.getGenesisHash();
-  const local = ["127.0.0.1","localhost","[::1]"].includes(new URL(config.rpc).hostname);
-  if (genesis !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1" && (!local || ["5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp","4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY"].includes(genesis))) throw new Error("로컬 체인과 devnet에서 사용할 수 있습니다.");
+  if (!["local","devnet"].includes(clusterFor(genesis, config.rpc))) throw new Error("로컬 체인과 devnet에서 사용할 수 있습니다.");
 }
 
 async function prepare(previousBlockhash) {

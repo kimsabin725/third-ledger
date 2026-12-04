@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { realpathSync } from "node:fs";
 import { Connection } from "@solana/web3.js";
+import { clusterFor } from "../app/cluster.mjs";
 
 export async function checkLocalFixture() {
   const rpc = new URL(process.env.RPC_URL);
@@ -12,5 +13,5 @@ export async function checkLocalFixture() {
     assert.ok(path.relative(repo, realpathSync(file)).startsWith(".." + path.sep));
   }
   const probe = new Connection(rpc.href);
-  assert.ok(!["EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY"].includes(await probe.getGenesisHash()));
+  assert.equal(clusterFor(await probe.getGenesisHash(), rpc.href), "local");
 }

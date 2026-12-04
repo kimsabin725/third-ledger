@@ -35,4 +35,4 @@ RPC_URL=http://127.0.0.1:18999 PAIRS='<거래 쌍 주소>' WATCHER_KEY='/저장�
 
 [관리자 콘솔의 로컬 검증](admin-console.md) 환경에서 `node scripts/watcher-demo.mjs`를 실행한다. 기본은 목 모드다. 장면 1 전체에서 정지는 0회였다. 별도 거래 쌍에서 정상 송금 키로 잘못된 수취 계정을 선택한 지급이 거절됐다. 거절을 확인하고 감시자를 호출한 뒤 정지를 확인하기까지 마지막 실행에서 400ms였다. 다음 정상 목적지 지급은 `Paused`로 거절됐다. 키 교체 제안은 목 모델이 검토했다. 폴링 대기까지 포함한 서비스 지연 보장은 아니다.
 
-실제 호출은 키를 환경 변수로 설정한 뒤 `node scripts/watcher-demo.mjs --live`로 실행한다. 이번 실행 환경에는 키가 없어 목 모드만 확인했다. devnet 시연 때는 자기 키로 새 거래 쌍을 만들고 Circle Faucet에서 devnet USDC를 받는다. 팀원이 기록한 쌍은 사용하지 않는다. 시연 결과는 별도 `docs/devnet-watcher.md`에 기록한다. 이번 작업에서는 devnet 거래를 보내지 않았다.
+실제 호출은 키를 환경 변수로 설정한 뒤 `node scripts/watcher-demo.mjs --live`로 실행한다. 로컬 데모에서는 목 모드만 확인했다. devnet에서는 별도 키로 새 거래 쌍을 만들었다. USDC 지급을 시연할 때는 Circle Faucet에서 devnet USDC를 받는다. [Devnet 거래 기록](devnet-watcher.md)
