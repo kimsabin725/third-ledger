@@ -1,12 +1,14 @@
 import { verdict } from "./verdict.mjs";
+import { formatUsdc } from "./usdc.mjs";
 import { serveAdmin } from "./admin/router.mjs";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { getAccount } from "@solana/spl-token";
-import { readProgram as program, conn, ROOT, RPC, PID, UNIT, PublicKey, fmt, chainTime, balance, settlementPda, versionPda } from "../scripts/read-client.mjs";
+import { readProgram as program, conn, ROOT, RPC, PID, PublicKey, chainTime, balance, settlementPda, versionPda } from "../scripts/read-client.mjs";
 
 const PORT = Number(process.env.PORT ?? 5173);
+const fmt = amount => formatUsdc(amount) + " USDC";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const short = (k) => { const s = k.toBase58(); return `${s.slice(0, 4)}…${s.slice(-4)}`; };
 const when = (t) => (Number(t) ? new Date(Number(t) * 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "—");
@@ -95,7 +97,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 .banner{padding:8px 12px;border-radius:8px;border:1px solid var(--bad);color:var(--bad);margin:12px 0}
 </style></head><body>
 <h1>세 번째 장부 · 읽기 전용</h1>
-<p class="muted">거래 쌍 ${short(pairKey)} · 프로그램 ${short(PID)} · 체인 시각 ${when(now)} · 금액 단위 ${Number(UNIT) / 1e6} USDC</p>
+<p class="muted">거래 쌍 ${short(pairKey)} · 프로그램 ${short(PID)} · 체인 시각 ${when(now)}</p>
 ${paused ? `<div class="banner">긴급 정지 중 · ${when(p.pauseUntil)}까지</div>` : ""}
 <div class="tiles"><div class="tile"><div class="k">지급 금고 잔액</div><div class="v">${fmt(vaultBal)}</div></div>
 <div class="tile"><div class="k">장부 잔액 (명령으로 들어온 돈)</div><div class="v">${fmt(p.identified)}</div></div>

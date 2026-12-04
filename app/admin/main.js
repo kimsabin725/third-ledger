@@ -1,5 +1,6 @@
 import { Buffer } from "buffer";
 import { clusterFor } from "../cluster.mjs";
+import { formatUsdc } from "../usdc.mjs";
 import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import { BorshInstructionCoder } from "@anchor-lang/core/dist/esm/coder/borsh/instruction.js";
 import { BorshAccountsCoder } from "@anchor-lang/core/dist/esm/coder/borsh/accounts.js";
@@ -40,12 +41,6 @@ async function pairState() {
 function option(value, label) {
   return new Option(label, value);
 }
-function usdc(value) {
-  const raw = BigInt(value.toString());
-  const whole = (raw / 1_000_000n).toLocaleString("ko-KR");
-  const fraction = (raw % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
-  return fraction ? whole + "." + fraction : whole;
-}
 function element(tag, text) {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -83,7 +78,7 @@ function showSettlements(accounts, address) {
     link.rel = "noopener";
     const cell = element("td", "");
     cell.append(link);
-    row.append(element("td", s.period), element("td", s.currentVersion ? "v" + s.currentVersion : "서명 대기"), element("td", usdc(s.paidTotal) + " USDC"), cell);
+    row.append(element("td", s.period), element("td", s.currentVersion ? "v" + s.currentVersion : "서명 대기"), element("td", formatUsdc(s.paidTotal) + " USDC"), cell);
     return row;
   });
   if (!rows.length) {
@@ -95,7 +90,7 @@ function showSettlements(accounts, address) {
   }
   el("summaryRows").replaceChildren(...rows);
   el("settlementCount").textContent = accounts.length + "건";
-  el("paidMetric").textContent = usdc(accounts.reduce((total, s) => total + BigInt(s.paidTotal.toString()), 0n));
+  el("paidMetric").textContent = formatUsdc(accounts.reduce((total, s) => total + BigInt(s.paidTotal.toString()), 0n));
 }
 async function load() {
   clearInterval(countdown);
@@ -121,7 +116,7 @@ async function load() {
   if (response.ok) showAlerts(await response.json());
   else el("alerts").textContent = "감시자 로그 조회 실패";
   const balance = (await conn.getTokenAccountBalance(pair.vault)).value.amount;
-  el("vaultMetric").textContent = usdc(balance);
+  el("vaultMetric").textContent = formatUsdc(balance);
   const changes = [pair.pendingPayee, pair.pendingDebtorRotation, pair.pendingCreditorRotation].filter(Boolean).length;
   el("changeMetric").textContent = "승인 대기 중인 변경 " + changes + "건";
   const clock = await conn.getAccountInfo(new PublicKey("SysvarC1ock11111111111111111111111111111111"));

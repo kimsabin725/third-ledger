@@ -1,4 +1,4 @@
-import { fmt } from "../scripts/read-client.mjs";
+import { formatUsdc } from "./usdc.mjs";
 const statusName = (s) => Object.keys(s)[0];
 export function availableToday(version, settlement, now) {
   if (now < Number(version.payableAt)) return 0n;
@@ -31,7 +31,7 @@ export function verdict(i, s, versions, now, p, paidOn, payeeState) {
   }
   if (!p.payees.some((k) => k.equals(v.payee))) return no("수취 계정이 등록 목록에 없음", "PayeeNotRegistered");
   const payable = availableToday(v, s, now);
-  if (BigInt(i.amount) > payable) return no(`오늘 가능 ${fmt(payable > 0n ? payable : 0n)}을 넘음`, "ExceedsPayable");
+  if (BigInt(i.amount) > payable) return no(`오늘 가능 금액 ${formatUsdc(payable)} USDC 초과`, "ExceedsPayable");
   let sum = 0n;
   const seen = new Set();
   for (const al of i.allocs) {
