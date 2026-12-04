@@ -1,6 +1,6 @@
 import { Buffer } from "buffer";
 import { clusterFor } from "../cluster.mjs";
-import { formatUsdc } from "../usdc.mjs";
+import { DISPLAY_UNIT, displayAmount, formatMilliUsdc } from "../usdc.mjs";
 import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import { BorshInstructionCoder } from "@anchor-lang/core/dist/esm/coder/borsh/instruction.js";
 import { BorshAccountsCoder } from "@anchor-lang/core/dist/esm/coder/borsh/accounts.js";
@@ -10,6 +10,7 @@ import { formatPair } from "./state.mjs";
 import { evidenceFor, matchDeposit } from "./receipt.mjs";
 
 const el = id => document.getElementById(id);
+for (const unit of document.querySelectorAll(".metric-unit")) unit.textContent = DISPLAY_UNIT;
 const config = await (await fetch("/admin/config")).json();
 const conn = new Connection(config.rpc, "finalized");
 const coder = new BorshAccountsCoder(convertIdlToCamelCase(config.idl));
@@ -78,7 +79,7 @@ function showSettlements(accounts, address) {
     link.rel = "noopener";
     const cell = element("td", "");
     cell.append(link);
-    row.append(element("td", s.period), element("td", s.currentVersion ? "v" + s.currentVersion : "서명 대기"), element("td", formatUsdc(s.paidTotal) + " USDC"), cell);
+    row.append(element("td", s.period), element("td", s.currentVersion ? "v" + s.currentVersion : "서명 대기"), element("td", displayAmount(s.paidTotal)), cell);
     return row;
   });
   if (!rows.length) {
@@ -90,7 +91,7 @@ function showSettlements(accounts, address) {
   }
   el("summaryRows").replaceChildren(...rows);
   el("settlementCount").textContent = accounts.length + "건";
-  el("paidMetric").textContent = formatUsdc(accounts.reduce((total, s) => total + BigInt(s.paidTotal.toString()), 0n));
+  el("paidMetric").textContent = formatMilliUsdc(accounts.reduce((total, s) => total + BigInt(s.paidTotal.toString()), 0n));
 }
 async function load() {
   clearInterval(countdown);
@@ -116,7 +117,7 @@ async function load() {
   if (response.ok) showAlerts(await response.json());
   else el("alerts").textContent = "감시자 로그 조회 실패";
   const balance = (await conn.getTokenAccountBalance(pair.vault)).value.amount;
-  el("vaultMetric").textContent = formatUsdc(balance);
+  el("vaultMetric").textContent = formatMilliUsdc(balance);
   const changes = [pair.pendingPayee, pair.pendingDebtorRotation, pair.pendingCreditorRotation].filter(Boolean).length;
   el("changeMetric").textContent = "승인 대기 중인 변경 " + changes + "건";
   const clock = await conn.getAccountInfo(new PublicKey("SysvarC1ock11111111111111111111111111111111"));
@@ -147,7 +148,7 @@ async function load() {
   el("period").onchange = showPeriod;
   showPeriod();
   for (const r of records.filter(r => !r.account.returned)) {
-    el("record").add(option(r.publicKey, "#" + r.account.index + " · " + r.account.amount + " 최소 단위 · " + r.account.source));
+    el("record").add(option(r.publicKey, "#" + r.account.index + " · " + displayAmount(r.account.amount) + " · " + r.account.source));
   }
   for (const [name, key] of Object.entries(pair.creditorRoles)) el("creditor").add(option(key, name + " · " + key));
   el("status").textContent = "최근 조회 " + new Date().toLocaleTimeString("ko-KR") + " · 미반환 기록 " + el("record").length + "건";

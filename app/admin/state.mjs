@@ -1,3 +1,5 @@
+import { displayAmount } from "../usdc.mjs";
+
 export function formatPair(pair, connected, balance, openRecords, now) {
   const when = n => new Date(Number(n) * 1000).toISOString();
   const interval = (from,to) => Number(to) ? when(from) + " ~ " + when(to) : "없음";
@@ -14,9 +16,9 @@ export function formatPair(pair, connected, balance, openRecords, now) {
     pending("수취 변경",pair.pendingPayee,"채무자 명세 서명자·보관업자"),
     pending("채무자 키 교체",pair.pendingDebtorRotation,"채권자 서명자·보관업자"),
     pending("채권자 키 교체",pair.pendingCreditorRotation,"채무자 명세 서명자·보관업자"),
-    "금고  " + pair.vault + " · 잔액 " + balance,
-    "identified " + pair.identified + " · committed " + pair.committed + " · 수납 미송금 " + pair.collectedOutstanding,
-    "기록된 미식별 " + pair.unidentifiedRecorded + " (" + openRecords + "건) · 미기록 " + (BigInt(balance)-BigInt(pair.identified)-BigInt(pair.unidentifiedRecorded)),
-    "회수 가능액 " + (free>0n ? free : 0n) + " (최소 단위)"
+    "금고  " + pair.vault + " · 잔액 " + displayAmount(balance),
+    "identified " + displayAmount(pair.identified) + " · committed " + displayAmount(pair.committed) + " · 수납 미송금 " + displayAmount(pair.collectedOutstanding),
+    "기록된 미식별 " + displayAmount(pair.unidentifiedRecorded) + " (" + openRecords + "건) · 미기록 " + displayAmount(BigInt(balance)-BigInt(pair.identified)-BigInt(pair.unidentifiedRecorded)),
+    "회수 가능액 " + displayAmount(free>0n ? free : 0n)
   ].join("\n");
 }

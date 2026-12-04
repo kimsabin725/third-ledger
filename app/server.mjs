@@ -1,5 +1,5 @@
 import { verdict } from "./verdict.mjs";
-import { formatUsdc } from "./usdc.mjs";
+import { displayAmount as fmt } from "./usdc.mjs";
 import { serveAdmin } from "./admin/router.mjs";
 import http from "node:http";
 import fs from "node:fs";
@@ -8,7 +8,6 @@ import { getAccount } from "@solana/spl-token";
 import { readProgram as program, conn, ROOT, RPC, PID, PublicKey, chainTime, balance, settlementPda, versionPda } from "../scripts/read-client.mjs";
 
 const PORT = Number(process.env.PORT ?? 5173);
-const fmt = amount => formatUsdc(amount) + " USDC";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const short = (k) => { const s = k.toBase58(); return `${s.slice(0, 4)}…${s.slice(-4)}`; };
 const when = (t) => (Number(t) ? new Date(Number(t) * 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "—");
@@ -25,7 +24,7 @@ async function settlementView(pairKey, p, period, now) {
   const sKey = settlementPda(pairKey, period);
   const s = await program.account.settlement.fetchNullable(sKey);
   if (!s) return `<section><h2>${period}</h2><p class="muted">정산 건 없음</p></section>`;
-  if (s.currentVersion === 0) return `<section><h2>${period}</h2><p class="muted">아직 양사가 서명한 명세가 없다. 오늘 가능 0</p></section>`;
+  if (s.currentVersion === 0) return `<section><h2>${period}</h2><p class="muted">아직 양사가 서명한 명세가 없다. 오늘 가능 ${fmt(0n)}</p></section>`;
   const versions = [];
   for (let n = 1; ; n++) {
     const v = await program.account.version.fetchNullable(versionPda(sKey, n));
