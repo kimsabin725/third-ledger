@@ -21,7 +21,7 @@
 
 ## 모델과 실행
 
-`OPENROUTER_API_KEY`가 없으면 결정적 규칙만 사용한다. 주모델 기본값은 `openai/gpt-6-luna`, 예비 모델은 `anthropic/claude-haiku-5.5`다. `WATCHER_MODEL`과 `WATCHER_FALLBACK_MODEL`로 바꿀 수 있다. 타임아웃·HTTP 오류·잘못된 JSON이나 스키마 오류가 나면 예비 모델을 한 번 시도하고, 끝까지 실패하면 알림으로 남긴다. 설정한 모델 ID의 실제 제공 여부는 호출로 확인하지 않았다.
+`OPENROUTER_API_KEY`가 없으면 결정적 규칙만 사용한다. 주모델 기본값은 `openai/gpt-6-luna`, 예비 모델은 `anthropic/claude-haiku-5.5`다. `WATCHER_MODEL`과 `WATCHER_FALLBACK_MODEL`로 바꿀 수 있다. 타임아웃·HTTP 오류·잘못된 JSON이나 스키마 오류가 나면 예비 모델을 한 번 시도하고, 끝까지 실패하면 알림으로 남긴다. 로컬과 devnet의 R4 시연에서 주모델이 응답했다. 예비 모델 전환은 목 테스트로 확인했다.
 
 구조화된 이벤트만 `data`로 전달한다. 요청 번호·노트 문자열은 길이를 제한한다. 두 필드가 모두 필수인 strict JSON Schema를 보낸 뒤 응답도 직접 검사한다. `provider.require_parameters`를 켜고 `provider.only`로 OpenAI, Azure, Vertex, Bedrock, Anthropic만 허용한다. 로그에는 요청 본문과 응답이 들어간다. 인증 헤더는 기록하지 않는다. [OpenRouter 제공처 설정](https://openrouter.ai/docs/guides/routing/provider-selection)
 
@@ -35,4 +35,4 @@ RPC_URL=http://127.0.0.1:18999 PAIRS='<거래 쌍 주소>' WATCHER_KEY='/저장�
 
 [관리자 콘솔의 로컬 검증](admin-console.md) 환경에서 `node scripts/watcher-demo.mjs`를 실행한다. 기본은 목 모드다. 장면 1 전체에서 정지는 0회였다. 별도 거래 쌍에서 정상 송금 키로 잘못된 수취 계정을 선택한 지급이 거절됐다. 거절을 확인하고 감시자를 호출한 뒤 정지를 확인하기까지 마지막 실행에서 400ms였다. 다음 정상 목적지 지급은 `Paused`로 거절됐다. 키 교체 제안은 목 모델이 검토했다. 폴링 대기까지 포함한 서비스 지연 보장은 아니다.
 
-실제 호출은 키를 환경 변수로 설정한 뒤 `node scripts/watcher-demo.mjs --live`로 실행한다. 로컬 데모에서는 목 모드만 확인했다. devnet에서는 별도 키로 새 거래 쌍을 만들었다. USDC 지급을 시연할 때는 Circle Faucet에서 devnet USDC를 받는다. [Devnet 거래 기록](devnet-watcher.md)
+실제 호출은 키를 환경 변수로 설정한 뒤 `node scripts/watcher-demo.mjs --live`로 실행한다. 별도의 로컬·devnet 시연에서 정상 키 교체 제안에 대한 주모델의 판단과 관리자 알림을 대조했다. devnet에서는 별도 거래 쌍에 Circle Faucet의 테스트 USDC를 입금하고 등록 계정에 1 USDC를 지급했다. [Devnet 거래 기록](devnet-watcher.md)

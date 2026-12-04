@@ -7,7 +7,7 @@
     "test": "cargo test",
     "scene1": "node scripts/scene1.mjs",
     "scene2": "node scripts/scene2.mjs",
-    "admin:build": "esbuild app/admin/main.js --bundle --format=esm --inject:app/admin/buffer.mjs --outfile=app/admin/dist/main.js"
+    "admin:build": "esbuild app/admin/main.js --bundle --format=esm --define:process.env.ANCHOR_BROWSER=true --inject:app/admin/buffer.mjs --outfile=app/admin/dist/main.js"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.2",

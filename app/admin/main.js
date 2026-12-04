@@ -18,6 +18,7 @@ let reviewed = null;
 let defaults = {};
 let developmentKey = null;
 let countdown;
+let network;
 
 function reset() {
   reviewed = null;
@@ -39,8 +40,73 @@ async function pairState() {
 function option(value, label) {
   return new Option(label, value);
 }
+function usdc(value) {
+  const raw = BigInt(value.toString());
+  const whole = (raw / 1_000_000n).toLocaleString("ko-KR");
+  const fraction = (raw % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
+  return fraction ? whole + "." + fraction : whole;
+}
+function element(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+function showAlerts(rows) {
+  el("alertCount").textContent = rows.length + "건";
+  const items = rows.map(row => {
+    const item = element("article", "");
+    item.className = "alert-row";
+    const rule = element("span", row.rules?.join(", ") || "실행 결과");
+    rule.className = "counter";
+    const time = element("time", new Date(row.time).toLocaleString("ko-KR"));
+    time.dateTime = row.time;
+    const actions = { none: "추가 조치 없음", alert: "알림", pause: "정지", cancel_payee: "수취 변경 취소", cancel_rotation: "키 교체 취소" };
+    item.append(rule, time, element("p", [actions[row.action] ?? row.action, row.result].filter(Boolean).join(" · ")));
+    if (network === "devnet" && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(row.signature)) {
+      const link = element("a", "거래 보기 ↗");
+      link.href = "https://explorer.solana.com/tx/" + row.signature + "?cluster=devnet";
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.title = row.signature;
+      item.append(link);
+    } else if (row.signature) item.append(element("small", row.signature));
+    return item;
+  });
+  el("alerts").replaceChildren(...(items.length ? items : [element("p", "기록된 알림이 없습니다.")]));
+}
+function showSettlements(accounts, address) {
+  const rows = accounts.map(s => {
+    const row = element("tr", "");
+    const link = element("a", "상세 보기 ↗");
+    link.href = "/?" + new URLSearchParams({ pair: address, period: s.period });
+    link.target = "_blank";
+    link.rel = "noopener";
+    const cell = element("td", "");
+    cell.append(link);
+    row.append(element("td", s.period), element("td", s.currentVersion ? "v" + s.currentVersion : "서명 대기"), element("td", usdc(s.paidTotal) + " USDC"), cell);
+    return row;
+  });
+  if (!rows.length) {
+    const row = element("tr", "");
+    const cell = element("td", "등록된 정산 건이 없습니다.");
+    cell.colSpan = 4;
+    row.append(cell);
+    rows.push(row);
+  }
+  el("summaryRows").replaceChildren(...rows);
+  el("settlementCount").textContent = accounts.length + "건";
+  el("paidMetric").textContent = usdc(accounts.reduce((total, s) => total + BigInt(s.paidTotal.toString()), 0n));
+}
 async function load() {
   clearInterval(countdown);
+  for (const id of ["paidMetric","vaultMetric","pauseMetric","changeMetric","alertCount","settlementCount"]) el(id).textContent = "—";
+  el("alerts").textContent = "조회 중…";
+  el("summaryRows").replaceChildren();
+  el("period").replaceChildren();
+  el("settlements").hidden = true;
+  el("settlements").removeAttribute("src");
+  el("ledger").removeAttribute("href");
+  el("status").textContent = "체인에서 계정 상태를 조회하고 있습니다.";
   el("wire").value = "";
   el("record").replaceChildren();
   el("creditor").replaceChildren();
@@ -52,8 +118,12 @@ async function load() {
     debtor_refund:String(pair.debtorRefund) };
   template();
   const response = await fetch("/admin/alerts?pair=" + encodeURIComponent(el("pair").value.trim()));
-  el("alerts").textContent = response.ok ? (await response.json()).map(r => [r.time, r.rules?.join(", "), r.action, r.result, r.signature].filter(Boolean).join(" · ")).join("\n") || "없음" : "감시자 로그 조회 실패";
+  if (response.ok) showAlerts(await response.json());
+  else el("alerts").textContent = "감시자 로그 조회 실패";
   const balance = (await conn.getTokenAccountBalance(pair.vault)).value.amount;
+  el("vaultMetric").textContent = usdc(balance);
+  const changes = [pair.pendingPayee, pair.pendingDebtorRotation, pair.pendingCreditorRotation].filter(Boolean).length;
+  el("changeMetric").textContent = "승인 대기 중인 변경 " + changes + "건";
   const clock = await conn.getAccountInfo(new PublicKey("SysvarC1ock11111111111111111111111111111111"));
   const now = Number(clock.data.readBigInt64LE(32));
   const wallet = window.phantom?.solana ?? window.solana;
@@ -61,6 +131,7 @@ async function load() {
   const openRecords = records.filter(r => !r.account.returned).length;
   const renderState = () => {
     const elapsed = Math.floor((performance.now() - sampledAt) / 1000);
+    el("pauseMetric").textContent = Number(pair.pauseUntil) > now + elapsed ? "정지 중" : Number(pair.pausedAt) ? "해제 대기" : pair.active ? "활성" : "수락 대기";
     el("state").textContent = formatPair(pair, String(developmentKey?.publicKey ?? wallet?.publicKey), balance, openRecords, now + elapsed);
   };
   renderState();
@@ -69,7 +140,9 @@ async function load() {
   const settlements = await conn.getProgramAccounts(new PublicKey(approvedProgram), { filters: [
     { memcmp: coder.memcmp("settlement") }, { memcmp: { offset:8, bytes:pairAddress } }
   ] });
-  const periods = settlements.map(row => coder.decode("settlement",row.account.data).period).sort((a,b)=>b-a);
+  const accounts = settlements.map(row => coder.decode("settlement",row.account.data)).sort((a,b)=>b.period-a.period);
+  showSettlements(accounts, pairAddress);
+  const periods = accounts.map(s => s.period);
   el("period").replaceChildren(...periods.map(p=>option(String(p),String(p))));
   const showPeriod = () => {
     el("settlements").hidden = !periods.length;
@@ -82,13 +155,15 @@ async function load() {
     el("record").add(option(r.publicKey, "#" + r.account.index + " · " + r.account.amount + " 최소 단위 · " + r.account.source));
   }
   for (const [name, key] of Object.entries(pair.creditorRoles)) el("creditor").add(option(key, name + " · " + key));
-  el("status").textContent = "미반환 기록 " + el("record").length + "건";
+  el("status").textContent = "최근 조회 " + new Date().toLocaleTimeString("ko-KR") + " · 미반환 기록 " + el("record").length + "건";
 }
 
 async function allowedNetwork() {
   if (config.idl.address !== approvedProgram) throw new Error("프로그램 ID가 다릅니다.");
   const genesis = await conn.getGenesisHash();
-  if (!["local","devnet"].includes(clusterFor(genesis, config.rpc))) throw new Error("로컬 체인과 devnet에서 사용할 수 있습니다.");
+  network = clusterFor(genesis, config.rpc);
+  el("network").textContent = "Solana · " + network;
+  if (!["local","devnet"].includes(network)) throw new Error("로컬 체인과 devnet에서 사용할 수 있습니다.");
 }
 
 async function prepare(previousBlockhash) {
@@ -247,7 +322,17 @@ el("keyFile").onchange = async () => {
   } catch(e) { el("status").textContent=e.message; }
   el("keyFile").value = "";
 };
-allowedNetwork().then(()=>{el("keyLabel").hidden=false;}).catch(()=>{});
+allowedNetwork().then(()=>{el("keyLabel").hidden=false;}).catch(()=>{if(el("network").textContent==="네트워크 확인 중") el("network").textContent="네트워크 확인 실패";});
+
+function selectSection() {
+  const links = document.querySelectorAll("nav a");
+  for (const link of links) {
+    if (link.hash === (location.hash || "#overview")) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  }
+}
+window.addEventListener("hashchange", selectSection);
+selectSection();
 
 el("fields").oninput = reset;
 el("pair").value = new URLSearchParams(location.search).get("pair") ?? "";
