@@ -31,6 +31,7 @@ solana program show BLVrLLxUTJPiJJtvHMp4FSrfXGrX3rrRk8Sd9HdMd9Rx -u devnet
 리눅스에서는 `shasum -a 256` 대신 `sha256sum`을 쓴다. 해시는 배포본의 소스인 `9b8c17b`에서 빌드해야 맞는다.
 
 빌드 해시는 빌드 환경(경로, 툴체인)에 따라 달라질 수 있다. 위 해시는 배포한 맥에서 `anchor build`로 만든 것이다. 제3자가 다른 환경에서 재현하려면 `solana-verify`로 고정된 컨테이너에서 빌드해 비교한다. 이번 배포본은 그 방식으로 빌드하지 않아서, 재현 빌드 해시가 위 값과 같다고 확인하지는 않았다.
+자세한 방법과 결과: [재현 가능한 빌드](verifiable-build.md)
 
 ```
 solana-verify build
