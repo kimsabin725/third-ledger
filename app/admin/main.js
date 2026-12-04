@@ -66,7 +66,6 @@ function showAlerts(rows) {
     time.dateTime = row.time;
     const actions = { none: "추가 조치 없음", alert: "알림", pause: "정지", cancel_payee: "수취 변경 취소", cancel_rotation: "키 교체 취소" };
     item.append(rule, time, element("p", [actions[row.action] ?? row.action, row.result].filter(Boolean).join(" · ")));
-    if (row.model) item.append(element("small", row.model));
     if (network === "devnet" && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(row.signature)) {
       const link = element("a", "거래 보기 ↗");
       link.href = "https://explorer.solana.com/tx/" + row.signature + "?cluster=devnet";
