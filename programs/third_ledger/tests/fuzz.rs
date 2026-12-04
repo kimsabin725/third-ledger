@@ -1,7 +1,7 @@
 #[allow(dead_code)]
 mod common;
 use common::*;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 struct Random(u64);
 impl Random {
@@ -41,7 +41,36 @@ const ACTIONS: &[&str] = &[
     "clock",
 ];
 
-fn run(seed: u64, steps: usize, totals: &mut BTreeMap<&str, [usize; 2]>, trace: &mut Vec<String>) {
+#[derive(Default)]
+struct Stats {
+    prefix: BTreeMap<&'static str, [usize; 2]>,
+    random: BTreeMap<&'static str, [usize; 2]>,
+    random_lifecycles: usize,
+    interleaved_lifecycles: usize,
+    cases_with_random_payment: usize,
+}
+
+// Each entry represents one possible next operation, never a batch of steps.
+fn payment_choices(
+    e: &Env,
+    created: &BTreeMap<String, usize>,
+    version: u16,
+) -> Vec<(&'static str, String)> {
+    let fresh = (0..=created.len())
+        .map(|n| format!("R{n}"))
+        .find(|request| !created.contains_key(request))
+        .unwrap();
+    let mut choices = vec![("create", fresh)];
+    for request in created.keys() {
+        let i: PayInstruction = e.load(&e.instr_pda(NOV, request));
+        if i.version == version && !i.executed && !i.cancelled {
+            choices.push((if i.approved { "pay" } else { "approve" }, request.clone()));
+        }
+    }
+    choices
+}
+
+fn run(seed: u64, steps: usize, stats: &mut Stats, trace: &mut Vec<String>) {
     let mut rng = Random(seed);
     let mut e = Env::new();
     let n = e.note("A", 100 * U);
@@ -60,7 +89,8 @@ fn run(seed: u64, steps: usize, totals: &mut BTreeMap<&str, [usize; 2]>, trace: 
     let mut records = Vec::new();
     let mut unrecorded = 0u64;
     let mut executed = HashMap::new();
-    let mut created = HashSet::new();
+    let mut created = BTreeMap::new();
+    let mut paid_in_random = false;
     let mut replacement = Env::funded(&mut e.svm);
     let mut retired = Vec::new();
     let role = [
@@ -81,28 +111,35 @@ fn run(seed: u64, steps: usize, totals: &mut BTreeMap<&str, [usize; 2]>, trace: 
             _ => &[0, 1, 2, 5, 6, 4, 14, 16, 17, 0, 3],
         };
         let planned = step < guided.len();
-        let action = ACTIONS[if planned {
-            guided[step]
+        let s = e.settlement(NOV);
+        let weighted_payment = !planned && rng.next(3) == 0;
+        let (action, request) = if weighted_payment {
+            let mut choices = payment_choices(&e, &created, s.current_version);
+            choices.swap_remove(rng.next(choices.len()))
         } else {
-            rng.next(ACTIONS.len())
-        }];
-        let mut request = if planned && step < 3 {
-            "R0".into()
-        } else if planned && step >= 9 {
-            "R1".into()
-        } else {
-            format!("R{}", rng.next(8))
+            let action = ACTIONS[if planned {
+                guided[step]
+            } else {
+                rng.next(ACTIONS.len())
+            }];
+            let mut request = if planned && step < 3 {
+                "R0".into()
+            } else if planned && step >= 9 {
+                "R1".into()
+            } else {
+                format!("R{}", rng.next(8))
+            };
+            if action == "pay" && !created.contains_key(&request) {
+                request = "R0".into();
+            }
+            (action, request)
         };
-        if action == "pay" && !created.contains(&request) {
-            request = "R0".into();
-        }
         let note = if planned || rng.next(2) == 0 { n } else { m };
         let units = (1 + rng.next(5) as u64) * U;
         let before = e.pair_state();
-        let s = e.settlement(NOV);
         let v = e.version(NOV, s.current_version);
         let before_vault = e.balance(&e.vault);
-        let dest = if !planned && rng.next(4) == 0 {
+        let dest = if !planned && !weighted_payment && rng.next(4) == 0 {
             alternate
         } else {
             v.payee
@@ -118,7 +155,11 @@ fn run(seed: u64, steps: usize, totals: &mut BTreeMap<&str, [usize; 2]>, trace: 
             _ => e.d_signer.insecure_clone(),
         };
         let mut untrusted = false;
-        if !planned && matches!(action, "hold" | "create" | "approve") && rng.next(4) == 0 {
+        if !planned
+            && !weighted_payment
+            && matches!(action, "hold" | "create" | "approve")
+            && rng.next(4) == 0
+        {
             let candidates = [
                 &e.debtor,
                 &e.creditor,
@@ -145,21 +186,21 @@ fn run(seed: u64, steps: usize, totals: &mut BTreeMap<&str, [usize; 2]>, trace: 
         } else {
             e.creditor.insecure_clone()
         };
-        let pre_pay: Option<PayInstruction> = if created.contains(&request) {
+        let pre_pay: Option<PayInstruction> = if created.contains_key(&request) {
             Some(e.load(&e.instr_pda(NOV, &request)))
         } else {
             None
         };
         let balances = [e.a1, alternate, e.refund].map(|a| e.balance(&a));
         trace.push(format!(
-            "{step} {action} {request} {units} signer={}",
+            "{step} {action} {request} {units} prefix={planned} payment_choice={weighted_payment} signer={}",
             expected_key.pubkey()
         ));
         let result = match action {
             "create" => e
                 .create_as(&expected_key, NOV, &request, units, &[(note, units)])
                 .map(|_| {
-                    created.insert(request.clone());
+                    created.insert(request.clone(), step);
                 }),
             "approve" => e.approve_as(&expected_key, NOV, &request),
             "pay" => e.pay_to_as(&expected_key, NOV, &request, dest),
@@ -285,7 +326,12 @@ fn run(seed: u64, steps: usize, totals: &mut BTreeMap<&str, [usize; 2]>, trace: 
             }
             _ => unreachable!(),
         };
-        totals.entry(action).or_default()[usize::from(result.is_err())] += 1;
+        let counts = if planned {
+            &mut stats.prefix
+        } else {
+            &mut stats.random
+        };
+        counts.entry(action).or_default()[usize::from(result.is_err())] += 1;
         let after = e.pair_state();
         let vault = e.balance(&e.vault);
         if result.is_ok() && action == "pay" {
@@ -302,6 +348,12 @@ fn run(seed: u64, steps: usize, totals: &mut BTreeMap<&str, [usize; 2]>, trace: 
                         .saturating_sub(v.held_total)
             );
             assert!(executed.insert(request.clone(), i.amount).is_none());
+            let created_at = created[&request];
+            if created_at >= guided.len() {
+                stats.random_lifecycles += 1;
+                stats.interleaved_lifecycles += usize::from(step - created_at > 2);
+                paid_in_random = true;
+            }
         }
         if vault < before_vault {
             let recipient = match action {
@@ -325,7 +377,7 @@ fn run(seed: u64, steps: usize, totals: &mut BTreeMap<&str, [usize; 2]>, trace: 
         assert_eq!(e.balance(&outside_account), 0);
         let current = e.settlement(NOV);
         assert_eq!(current.paid_total, executed.values().sum::<u64>());
-        for request in &created {
+        for request in created.keys() {
             let stored: PayInstruction = e.load(&e.instr_pda(NOV, request));
             assert_eq!(stored.executed, executed.contains_key(request));
         }
@@ -351,6 +403,7 @@ fn run(seed: u64, steps: usize, totals: &mut BTreeMap<&str, [usize; 2]>, trace: 
         }
         assert!(!(untrusted && result.is_ok()));
     }
+    stats.cases_with_random_payment += usize::from(paid_in_random);
 }
 
 #[test]
@@ -364,11 +417,11 @@ fn randomized_ledger_order() {
     }
     let cases = setting("FUZZ_CASES", 4);
     let steps = setting("FUZZ_STEPS", 40);
-    let mut totals = BTreeMap::new();
+    let mut stats = Stats::default();
     for seed in 1..=cases as u64 {
         let mut trace = Vec::new();
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            run(seed, steps, &mut totals, &mut trace)
+            run(seed, steps, &mut stats, &mut trace)
         }))
         .is_err()
         {
@@ -376,7 +429,20 @@ fn randomized_ledger_order() {
         }
     }
     println!("cases={cases} steps={steps}");
-    for (name, [ok, err]) in totals {
-        println!("{name} {ok} {err}");
+    println!("action prefix_ok prefix_err random_ok random_err");
+    for &name in ACTIONS {
+        let [prefix_ok, prefix_err] = stats.prefix.get(name).copied().unwrap_or_default();
+        let [random_ok, random_err] = stats.random.get(name).copied().unwrap_or_default();
+        println!("{name} {prefix_ok} {prefix_err} {random_ok} {random_err}");
+    }
+    println!(
+        "random_lifecycles={} interleaved_lifecycles={} cases_with_random_payment={}",
+        stats.random_lifecycles, stats.interleaved_lifecycles, stats.cases_with_random_payment
+    );
+    if cases >= 4 && steps >= 40 {
+        assert!(
+            stats.interleaved_lifecycles > 0,
+            "no interleaved create/approve/pay completed in the random phase"
+        );
     }
 }
