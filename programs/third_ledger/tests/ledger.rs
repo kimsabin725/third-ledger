@@ -863,6 +863,10 @@ fn inv09_unidentified_deposit_kept_apart_and_returned_to_source() {
     e.direct_transfer(&stranger, src, 250 * U);
     assert_eq!(e.pair_state().identified, 0);
     let rec = e.record_unidentified(src, 250 * U).unwrap();
+    let recorded: Unidentified = e.load(&rec);
+    assert_eq!(recorded.source, src);
+    // 기록자가 제출한 고정값이다. 실제 입금 트랜잭션에서 얻은 값이 아니다.
+    assert_eq!(recorded.evidence, h("tx"));
     e.return_unidentified(rec, src).unwrap();
     assert_eq!(e.balance(&src), 250 * U);
 }
