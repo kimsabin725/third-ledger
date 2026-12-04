@@ -6,10 +6,18 @@ import { BorshInstructionCoder } from "@anchor-lang/core/dist/esm/coder/borsh/in
 import { BorshAccountsCoder } from "@anchor-lang/core/dist/esm/coder/borsh/accounts.js";
 import { convertIdlToCamelCase } from "@anchor-lang/core/dist/esm/idl.js";
 import { actionTemplate, checkMessage, operationInstruction, operationTransaction, refundTransaction, simulateRefund, squadsActions, walletActions } from "./actions.mjs";
-import { formatPair } from "./state.mjs";
+import { formatProtection, formatVault } from "./state.mjs";
 import { evidenceFor, matchDeposit } from "./receipt.mjs";
 
 const el = id => document.getElementById(id);
+const securityView = document.body.dataset.console === "security";
+const securityActions = new Set(["pause","extend_pause","resume","propose_payee","cancel_payee","propose_rotation","confirm_rotation","cancel_rotation"]);
+function workspaceLinks(address) {
+  const query = address ? "?" + new URLSearchParams({pair:address}) : "";
+  el("settlementLink").href = "/admin/settlements" + query;
+  el("securityLink").href = "/admin/security" + query;
+}
+el(securityView ? "securityLink" : "settlementLink").setAttribute("aria-current","page");
 const config = await (await fetch("/admin/config")).json();
 const conn = new Connection(config.rpc, "finalized");
 const coder = new BorshAccountsCoder(convertIdlToCamelCase(config.idl));
@@ -48,6 +56,7 @@ function element(tag, text) {
 }
 function showAlerts(rows) {
   el("alertCount").textContent = rows.length + "건";
+  el("securityAlertCount").textContent = rows.length + "건";
   const items = rows.map(row => {
     const item = element("article", "");
     item.className = "alert-row";
@@ -57,6 +66,7 @@ function showAlerts(rows) {
     time.dateTime = row.time;
     const actions = { none: "추가 조치 없음", alert: "알림", pause: "정지", cancel_payee: "수취 변경 취소", cancel_rotation: "키 교체 취소" };
     item.append(rule, time, element("p", [actions[row.action] ?? row.action, row.result].filter(Boolean).join(" · ")));
+    if (row.model) item.append(element("small", row.model));
     if (network === "devnet" && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(row.signature)) {
       const link = element("a", "거래 보기 ↗");
       link.href = "https://explorer.solana.com/tx/" + row.signature + "?cluster=devnet";
@@ -69,8 +79,8 @@ function showAlerts(rows) {
   });
   el("alerts").replaceChildren(...(items.length ? items : [element("p", "기록된 알림이 없습니다.")]));
 }
-function showSettlements(accounts, address) {
-  const rows = accounts.map(s => {
+function showSettlements(accounts, address, versions) {
+  const rows = accounts.map((s, index) => {
     const row = element("tr", "");
     const link = element("a", "상세 보기 ↗");
     link.href = "/?" + new URLSearchParams({ pair: address, period: s.period });
@@ -78,25 +88,35 @@ function showSettlements(accounts, address) {
     link.rel = "noopener";
     const cell = element("td", "");
     cell.append(link);
-    row.append(element("td", s.period), element("td", s.currentVersion ? "v" + s.currentVersion : "서명 대기"), element("td", formatUsdc(s.paidTotal)), cell);
+    const version = versions[index];
+    row.append(element("td", s.period), element("td", s.currentVersion ? "v" + s.currentVersion : "서명 대기"));
+    for (const amount of [version?.approvedTotal, s.paidTotal, version?.heldTotal]) {
+      const value = element("td", amount == null ? "—" : formatUsdc(amount));
+      value.className = "amount";
+      row.append(value);
+    }
+    row.append(cell);
     return row;
   });
   if (!rows.length) {
     const row = element("tr", "");
     const cell = element("td", "등록된 정산 건이 없습니다.");
-    cell.colSpan = 4;
+    cell.colSpan = 6;
     row.append(cell);
     rows.push(row);
   }
   el("summaryRows").replaceChildren(...rows);
-  el("settlementCount").textContent = accounts.length + "건";
+  el("periodMetric").textContent = accounts.length + "건";
+  el("periodRange").textContent = accounts.length ? accounts.at(-1).period + " – " + accounts[0].period : "등록된 기간 없음";
   el("paidMetric").textContent = formatUsdc(accounts.reduce((total, s) => total + BigInt(s.paidTotal.toString()), 0n));
 }
 async function load() {
   clearInterval(countdown);
-  for (const id of ["paidMetric","vaultMetric","pauseMetric","changeMetric","alertCount","settlementCount"]) el(id).textContent = "—";
+  for (const id of ["paidMetric","vaultMetric","pauseMetric","changeMetric","alertCount","periodMetric","periodRange","securityAlertCount","pauseTime"]) el(id).textContent = "—";
   el("alerts").textContent = "조회 중…";
   el("summaryRows").replaceChildren();
+  el("period").closest("details").ontoggle = null;
+  el("period").onchange = null;
   el("period").replaceChildren();
   el("settlements").hidden = true;
   el("settlements").removeAttribute("src");
@@ -106,51 +126,111 @@ async function load() {
   el("record").replaceChildren();
   el("creditor").replaceChildren();
   el("state").textContent = "";
+  el("vaultBreakdown").textContent = "";
+  el("roleRows").replaceChildren();
   const { pair, records } = await pairState();
+  const pairAddress = el("pair").value.trim();
+  workspaceLinks(pairAddress);
+  const url = new URL(location.href);
+  url.searchParams.set("pair",pairAddress);
+  history.replaceState(null,"",url);
   defaults = { pair: el("pair").value.trim(), mint: String(pair.mint), vault: String(pair.vault), debtor: String(pair.debtor), creditor: String(pair.creditor),
     payer:String(pair.debtorRoles.payer), approver:String(pair.debtorRoles.approver), debtor_signer:String(pair.debtorRoles.signer),
     signer_one:String(pair.creditorRoles.signerA), signer_two:String(pair.creditorRoles.signerB), creditor_signer:String(pair.creditorRoles.signerA),
     debtor_refund:String(pair.debtorRefund) };
   template();
-  const response = await fetch("/admin/alerts?pair=" + encodeURIComponent(el("pair").value.trim()));
-  if (response.ok) showAlerts(await response.json());
-  else el("alerts").textContent = "감시자 로그 조회 실패";
-  const balance = (await conn.getTokenAccountBalance(pair.vault)).value.amount;
-  el("vaultMetric").textContent = formatUsdc(balance);
-  const changes = [pair.pendingPayee, pair.pendingDebtorRotation, pair.pendingCreditorRotation].filter(Boolean).length;
-  el("changeMetric").textContent = "승인 대기 중인 변경 " + changes + "건";
-  const clock = await conn.getAccountInfo(new PublicKey("SysvarC1ock11111111111111111111111111111111"));
-  const now = Number(clock.data.readBigInt64LE(32));
-  const wallet = window.phantom?.solana ?? window.solana;
-  const sampledAt = performance.now();
-  const openRecords = records.filter(r => !r.account.returned).length;
-  const renderState = () => {
-    const elapsed = Math.floor((performance.now() - sampledAt) / 1000);
-    el("pauseMetric").textContent = Number(pair.pauseUntil) > now + elapsed ? "정지 중" : Number(pair.pausedAt) ? "해제 대기" : pair.active ? "활성" : "수락 대기";
-    el("state").textContent = formatPair(pair, String(developmentKey?.publicKey ?? wallet?.publicKey), balance, openRecords, now + elapsed);
-  };
-  renderState();
-  countdown = setInterval(renderState, 1000);
-  const pairAddress = el("pair").value.trim();
-  const settlements = await conn.getProgramAccounts(new PublicKey(approvedProgram), { filters: [
-    { memcmp: coder.memcmp("settlement") }, { memcmp: { offset:8, bytes:pairAddress } }
-  ] });
-  const accounts = settlements.map(row => coder.decode("settlement",row.account.data)).sort((a,b)=>b.period-a.period);
-  showSettlements(accounts, pairAddress);
-  const periods = accounts.map(s => s.period);
-  el("period").replaceChildren(...periods.map(p=>option(String(p),String(p))));
-  const showPeriod = () => {
-    el("settlements").hidden = !periods.length;
-    el("ledger").href = "/?pair=" + encodeURIComponent(pairAddress) + "&period=" + encodeURIComponent(el("period").value);
-    if (periods.length) el("settlements").src = el("ledger").href;
-  };
-  el("period").onchange = showPeriod;
-  showPeriod();
+  if (securityView) {
+    const response = await fetch("/admin/alerts?pair=" + encodeURIComponent(pairAddress));
+    if (response.ok) showAlerts(await response.json());
+    else el("alerts").textContent = "감시자 로그 조회 실패";
+    await showSecurity(pair);
+  } else {
+    const balance = (await conn.getTokenAccountBalance(pair.vault)).value.amount;
+    el("vaultMetric").textContent = formatUsdc(balance);
+    el("vaultBreakdown").textContent = formatVault(pair,balance,records.filter(r=>!r.account.returned).length);
+    await loadSettlements(pairAddress);
+  }
   for (const r of records.filter(r => !r.account.returned)) {
     el("record").add(option(r.publicKey, "#" + r.account.index + " · " + displayAmount(r.account.amount) + " · " + r.account.source));
   }
   for (const [name, key] of Object.entries(pair.creditorRoles)) el("creditor").add(option(key, name + " · " + key));
-  el("status").textContent = "최근 조회 " + new Date().toLocaleTimeString("ko-KR") + " · 미반환 기록 " + el("record").length + "건";
+  el("status").textContent = "최근 조회 " + new Date().toLocaleTimeString("ko-KR");
+}
+
+async function showSecurity(pair) {
+  const changes = [pair.pendingPayee, pair.pendingDebtorRotation, pair.pendingCreditorRotation].filter(Boolean).length;
+  el("changeMetric").textContent = changes + "건";
+  const clock = await conn.getAccountInfo(new PublicKey("SysvarC1ock11111111111111111111111111111111"));
+  const now = Number(clock.data.readBigInt64LE(32));
+  const wallet = window.phantom?.solana ?? window.solana;
+  const sampledAt = performance.now();
+  const roles = [
+    ["채무자","회사 권한자",pair.debtor],["채무자","명세 서명",pair.debtorRoles.signer],
+    ["채무자","지시 생성",pair.debtorRoles.instructor],["채무자","결재",pair.debtorRoles.approver],
+    ["채무자","송금",pair.debtorRoles.payer],["채권자","회사 권한자",pair.creditor],
+    ["채권자","서명자 A",pair.creditorRoles.signerA],["채권자","서명자 B",pair.creditorRoles.signerB],
+    ["보관업자","감시자",pair.custodian]
+  ];
+  const roleRows = roles.map(([group,label,key])=>{
+    const row = element("tr","");
+    row.append(element("td",group),element("td",label),element("td",String(key)));
+    el("roleRows").append(row);
+    return row;
+  });
+  const renderState = () => {
+    const elapsed = Math.floor((performance.now() - sampledAt) / 1000);
+    const secondsLeft = Math.max(0, Number(pair.pauseUntil) - now - elapsed);
+    el("pauseTime").textContent = secondsLeft ? "정지 종료까지 " + secondsLeft + "초" : "현재 정지 시간 없음";
+    el("pauseMetric").textContent = Number(pair.pauseUntil) > now + elapsed ? "정지 중" : Number(pair.pausedAt) ? "해제 대기" : pair.active ? "활성" : "수락 대기";
+    el("state").textContent = formatProtection(pair,now + elapsed);
+    const connected = String(developmentKey?.publicKey ?? wallet?.publicKey);
+    roles.forEach(([,label,key],i)=>{
+      const text = String(key) === connected ? label + " · 연결한 지갑" : label;
+      if (roleRows[i].cells[1].textContent !== text) roleRows[i].cells[1].textContent = text;
+    });
+  };
+  renderState();
+  countdown = setInterval(renderState, 1000);
+}
+
+async function loadSettlements(pairAddress) {
+  const settlements = await conn.getProgramAccounts(new PublicKey(approvedProgram), { filters: [
+    { memcmp: coder.memcmp("settlement") }, { memcmp: { offset:8, bytes:pairAddress } }
+  ] });
+  const entries = settlements.map(row => ({key:row.pubkey, account:coder.decode("settlement",row.account.data)})).sort((a,b)=>b.account.period-a.account.period);
+  const accounts = entries.map(row=>row.account);
+  const versions = new Array(entries.length);
+  const active = entries.flatMap(({key,account},index) => {
+    if (!account.currentVersion) return [];
+    const number = Buffer.alloc(2);
+    number.writeUInt16LE(account.currentVersion);
+    const [address] = PublicKey.findProgramAddressSync([Buffer.from("version"),key.toBuffer(),number],new PublicKey(approvedProgram));
+    return [{index,address}];
+  });
+  for (let i=0;i<active.length;i+=100) {
+    const batch = active.slice(i,i+100);
+    const infos = await conn.getMultipleAccountsInfo(batch.map(row=>row.address));
+    infos.forEach((info,n)=>{
+      if (!info || String(info.owner)!==approvedProgram) throw new Error("현재 명세 계정을 확인할 수 없습니다.");
+      versions[batch[n].index] = coder.decode("version",info.data);
+    });
+  }
+  showSettlements(accounts, pairAddress, versions);
+  const periods = accounts.map(s => s.period);
+  el("period").replaceChildren(...periods.map(p=>option(String(p),String(p))));
+  const requested = Number(new URLSearchParams(location.search).get("period"));
+  if (periods.includes(requested)) el("period").value = String(requested);
+  const drill = el("period").closest("details");
+  const showPeriod = () => {
+    el("settlements").hidden = !periods.length || !drill.open;
+    if (periods.length) el("ledger").href = "/?pair=" + encodeURIComponent(pairAddress) + "&period=" + encodeURIComponent(el("period").value);
+    else el("ledger").removeAttribute("href");
+    if (!el("settlements").hidden) el("settlements").src = el("ledger").href;
+    else el("settlements").removeAttribute("src");
+  };
+  el("period").onchange = showPeriod;
+  drill.ontoggle = showPeriod;
+  showPeriod();
 }
 
 async function allowedNetwork() {
@@ -301,8 +381,11 @@ async function prepareOperation(previousBlockhash) {
   return { tx, detail, signer:String(missing[0].publicKey), last:missing.length===1 };
 }
 
-for (const name of ["return_unidentified",...walletActions,...squadsActions]) el("operation").add(option(name,name));
+for (const name of ["return_unidentified",...walletActions,...squadsActions]) {
+  if (securityActions.has(name) === securityView) el("operation").add(option(name,name));
+}
 el("operation").onchange = template;
+template();
 el("keyFile").onchange = async () => {
   reset();
   developmentKey = null;
@@ -331,6 +414,7 @@ selectSection();
 
 el("fields").oninput = reset;
 el("pair").value = new URLSearchParams(location.search).get("pair") ?? "";
+workspaceLinks(el("pair").value);
 bind("load", load);
 bind("connect", async () => {
   const wallet = window.phantom?.solana ?? window.solana;

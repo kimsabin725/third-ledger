@@ -5,6 +5,8 @@ import { alerts } from "../../watcher/alerts.mjs";
 const base = new URL("./", import.meta.url);
 const routes = new Map([
   ["/admin", ["index.html", "text/html; charset=utf-8"]],
+  ["/admin/settlements", ["index.html", "text/html; charset=utf-8"]],
+  ["/admin/security", ["index.html", "text/html; charset=utf-8"]],
   ["/admin/admin.css", ["admin.css", "text/css; charset=utf-8"]],
   ["/admin/main.js", ["dist/main.js", "text/javascript; charset=utf-8"]]
 ]);
@@ -27,7 +29,10 @@ export function serveAdmin(req, res, url) {
     const [file, mime] = routes.get(url.pathname);
     fs.readFile(new URL(file, base), (error, bytes) => {
       res.writeHead(error ? 503 : 200, { ...headers, "content-type": error ? "text/plain; charset=utf-8" : mime })
-        .end(error ? "npm run admin:build 실행이 필요합니다." : bytes);
+        .end(error ? "npm run admin:build 실행이 필요합니다." : file === "index.html"
+          ? bytes.toString("utf8").replaceAll("{{view}}", url.pathname === "/admin/security" ? "security" : "settlements")
+              .replaceAll("{{title}}", url.pathname === "/admin/security" ? "보안 콘솔" : "정산 콘솔")
+          : bytes);
     });
   }
   return true;

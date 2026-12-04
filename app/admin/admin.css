@@ -5,6 +5,23 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+body[data-console="security"] [data-view="settlements"],
+body[data-console="settlements"] [data-view="security"] { display: none; }
+.switcher { display: flex; gap: .25rem; padding: .32rem; margin-bottom: 1.5rem; border: 1px solid #658078; border-radius: .65rem; }
+.switcher a { flex: 1; padding: .38rem .1rem; text-align: center; text-decoration: none; color: #eef5ef; font-size: .9rem; }
+.switcher a[aria-current] { background: #deeadb; color: #133e2f; border-radius: .36rem; font-weight: 700; }
+.amount { text-align: right; font-variant-numeric: tabular-nums; }
+.section-head > span { color: var(--muted); font-size: .92rem; }
+.alert-row small { display: block; margin-bottom: .3rem; }
+body[data-console="security"] { --green: #334c75; --line: #d6dfea; --muted: #465977; background: #eef2f7; color: #1c2d47; }
+body[data-console="security"] .sidebar { background: #16243a; }
+body[data-console="security"] .mark { background: #f5ca87; }
+body[data-console="security"] nav a[aria-current], body[data-console="security"] nav a:hover { background: #334360; color: #fff; }
+body[data-console="security"] .switcher a[aria-current] { background: #efd4a8; color: #392e1e; }
+body[data-console="security"] .metric.primary { background: #283d5b; border-color: #283d5b; }
+body[data-console="security"] .primary span, body[data-console="security"] .primary em { color: #e3ebfa; }
+body[data-console="security"] .counter { background: #fbebcc; color: #6a4718; }
+body[data-console="security"] .alert-row { border-left: 3px solid #c58e39; padding-left: 1rem; }
 html { scroll-padding-top: 1rem; }
 body { margin: 0; }
 a { color: var(--green); text-underline-offset: .22em; }
@@ -80,6 +97,7 @@ footer { padding-top: 1rem; border-top: 1px solid var(--line); color: var(--mute
   nav { display: flex; overflow-x: auto; gap: .3rem; }
   nav a { white-space: nowrap; padding: .5rem .65rem; font-size: 1rem; }
   nav a span { display: none; }
+  .switcher { align-self: flex-start; min-width: 12rem; margin: 0; }
   main { margin: 0; }
 }
 @media (max-width: 600px) {
