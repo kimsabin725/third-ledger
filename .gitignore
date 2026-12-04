@@ -1,4 +1,6 @@
 target/
+app/admin/dist/
+watcher/log/
 node_modules/
 .anchor/
 test-ledger/

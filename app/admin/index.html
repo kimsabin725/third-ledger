@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>세 번째 장부 · 관리자 콘솔</title><link rel="stylesheet" href="/admin/admin.css"></head><body>
+<main><h1>관리자 콘솔</h1>
+<fieldset id="fields"><legend>거래 쌍</legend>
+<label>거래 쌍 주소 <input id="pair" size="48" autocomplete="off"></label>
+<button id="load">상태 조회</button>
+<button id="connect">지갑 연결</button>
+<pre id="state" aria-live="polite"></pre>
+<details><summary>정산 건과 지급 지시 판정</summary><label>정산 기간 <select id="period"></select></label><iframe hidden sandbox id="settlements" title="정산 건과 지급 지시"></iframe>
+<a id="ledger" target="_blank" rel="noopener">읽기 전용 화면 열기</a></details>
+<p><label>명령 <select id="operation"></select></label></p>
+<label hidden id="formLabel">IDL 계정과 인자 (금액은 최소 단위)<textarea id="form" rows="14" cols="66"></textarea></label>
+<label hidden id="keyLabel">개발용 키 파일 (브라우저 메모리에서만 사용) <input type="file" accept=".json" id="keyFile"></label>
+<label>미식별 입금 기록 <select id="record"></select></label>
+<label>반환에 서명할 채권자 <select id="creditor"></select></label>
+<p><label>원거래 서명 <input id="receipt" size="60" autocomplete="off"></label></p>
+<label>첫 서명자가 내보낸 거래 (base64)<br><textarea id="wire" rows="4" cols="60"></textarea></label>
+<p><button id="review">원거래 대조 및 시뮬레이션</button></p>
+</fieldset>
+<pre id="details" aria-live="polite"></pre><button disabled id="sign">확인한 거래에 서명</button>
+<p id="status" role="status"></p><h2>감시자 알림</h2><pre id="alerts"></pre></main><footer>콘솔은 편의 도구다. 권한은 프로그램이 판단한다.</footer>
+<script type="module" src="/admin/main.js"></script></body></html>
