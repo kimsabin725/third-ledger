@@ -142,7 +142,7 @@ solana-verify get-program-hash -u devnet BLVrLLxUTJPiJJtvHMp4FSrfXGrX3rrRk8Sd9Hd
 
 ## 장면 2. 경리 송금 키 유출
 
-거래 쌍 `Ajk3yHnJGqSMCQpxwtXnzXQhzXEaW7sH2TwHuDrqhvJp`. 1–4단계, 명세 서명 키 유출 변형, 5단계의 정지와 송금 키 교체 제안까지 실행했다. 이 장면은 지시 두 건(500, 100)만 지급하므로 입금은 1,000으로 했다. 송금 키 교체는 12월 5일 10:35(KST)부터 확정할 수 있고, 그 뒤 교체 전 해제 시도(X09), 교체 확정, 양사 해제, 새 키로 지급을 `--finish`로 이어서 실행한다. TODO(12월 5일 마무리 실행 결과). 트랜잭션 31건(준비 6건 포함), 거절 7건.
+거래 쌍 `Ajk3yHnJGqSMCQpxwtXnzXQhzXEaW7sH2TwHuDrqhvJp`. 1–4단계, 명세 서명 키 유출 변형, 5단계의 정지와 송금 키 교체 제안까지 실행했다. 이 장면은 지시 두 건(500, 100)만 지급하므로 입금은 1,000으로 했다. 송금 키 교체는 12월 5일 10:35(KST)부터 확정할 수 있었고, 12월 5일 14:46(KST)에 `--finish`로 교체 전 해제 시도(X09), 교체 확정, 양사 해제, 새 키로 지급을 이어서 실행했다. 표는 이 절 끝에 있다. 트랜잭션 31건(준비 6건 포함), 거절 7건.
 
 | 단계 | 결과 | 트랜잭션 |
 |---|---|---|
@@ -172,9 +172,22 @@ solana-verify get-program-hash -u devnet BLVrLLxUTJPiJJtvHMp4FSrfXGrX3rrRk8Sd9Hd
 | propose_rotation (B사 송금 키 → 새 키) | 성공 | [`2ju2eYsj…`](https://explorer.solana.com/tx/2ju2eYsjbnB2bZzA8DtbP527EjqWiiHUdaDHAg6cMmsh6VrKMsvaD1nWcEGvSBSaA8Rb9ztcnpEZ5eAwsAo78R6G?cluster=devnet) |
 | confirm_rotation (대기 전) | 거절 `RotationWaiting` | [`5tnGjMfo…`](https://explorer.solana.com/tx/5tnGjMfo1PWz3aQK3DvLi7iqyFiAdxgUaGfAPnxKTyFJS2iNq3czACcZR5kvZbMDo6ZzQUx6CHubyC5Cq5AhCsAd?cluster=devnet) |
 
+### 장면 2 이어서: 교체 전 해제 시도, 키 교체 확정, 양사 해제, 새 키로 지급
+
+교체를 확정하기 전에 송금 키 범위로 해제하면 거절된다(`LeakedKeyNotRotated`, X09). 교체를 확정해도 정지 중에는 새 키 지급이 거절되고(`Paused`), 양사 서명자 각 1인이 해제한 뒤에는 유출된 옛 키가 권한 없음으로 거절되며 새 키로 A사 계정에 지급된다(+100).
+
+| 단계 | 결과 | 트랜잭션 |
+|---|---|---|
+| resume (송금 키 교체 전) | 거절 `LeakedKeyNotRotated` | [`3S3uVPmG…`](https://explorer.solana.com/tx/3S3uVPmGHGRiRGYDA7oAVQXGkdX3hmMNKHKZQqJKoYBGDhaKdmeZcwQc18azMTGxAeQggBwR4Pmvo9ZuYGu7CDst?cluster=devnet) |
+| confirm_rotation (B사 송금 키) | 성공 | [`4iMTeWwz…`](https://explorer.solana.com/tx/4iMTeWwzZ9aqwa6Ckc81z7a3KdU5kPwoPiR9UQzGv7Haz6M6spsC4fpX4KfRjADgLnb3f52wctbeSbpYjHnkFub4?cluster=devnet) |
+| pay R-2 (새 송금 키, 정지 중) | 거절 `Paused` | [`2q1YVFeB…`](https://explorer.solana.com/tx/2q1YVFeBHTegPdyAF8YaXEmXFf5Kn34nhfTQr6Kj7WuR4zofpxAXRTuBiNMoYctpiBzd4sPdRjyvL1gAvZa2KbAo?cluster=devnet) |
+| resume (B사 서명자 + A사 서명자, 범위: 송금 키) | 성공 | [`2ioMYFK4…`](https://explorer.solana.com/tx/2ioMYFK4X6cFB8tYdcMWvwaxDWqHmhR3rkogT8DRmZExceRZi377EjKsKVzqrM2uyVGhJXGwqKD3AMdYdAFV6VxS?cluster=devnet) |
+| pay R-2 (유출된 옛 송금 키) | 거절 `Unauthorized` | [`ntzQTqUJ…`](https://explorer.solana.com/tx/ntzQTqUJMPWqXbAosGy69wdA7KuvdDwFEdiYfsThzTeY7udETgd4LSeVmRwzWTzsSNKv8Hpdy5ZFEbLCWLPYz1m?cluster=devnet) |
+| pay R-2 (새 송금 키) | 성공 | [`2dnoeyM7…`](https://explorer.solana.com/tx/2dnoeyM7UgJU2fCKngHwMTaFCeHEnnGCJ6cqgfem8ic6QWBfrD3eitLTXmeAwkCHBKtr8KMkxoEAdXN2s3yrQ9Wt?cluster=devnet) |
+
 ## Squads v4 금고 연결
 
-B사 법인 지갑을 Squads v4 2-of-3 멀티시그로 만들고, 그 금고 주소(`4nm7dhL9jV171QRshhccv49gu3PfKru9MU2LcSroeUYE`)를 거래 쌍(`1sjtpxzxbEP6cgMh12T8iAYe2GqpTHW2zbyEpfP1hZh`)의 채무자 권한자로 썼다. 거래 쌍 생성, 지급 금고 입금 0.1 USDC(기획안 숫자 100), 송금 키 교체 제안을 Squads 거래 생성, 제안, 승인 2건, 실행으로 처리했다. Squads 멤버 키 하나로 직접 보낸 키 교체는 거절된다. 교체 확정은 12월 5일 10:33(KST)부터 할 수 있다. TODO(12월 5일 Squads 교체 확정 결과).
+B사 법인 지갑을 Squads v4 2-of-3 멀티시그로 만들고, 그 금고 주소(`4nm7dhL9jV171QRshhccv49gu3PfKru9MU2LcSroeUYE`)를 거래 쌍(`1sjtpxzxbEP6cgMh12T8iAYe2GqpTHW2zbyEpfP1hZh`)의 채무자 권한자로 썼다. 거래 쌍 생성, 지급 금고 입금 0.1 USDC(기획안 숫자 100), 송금 키 교체 제안을 Squads 거래 생성, 제안, 승인 2건, 실행으로 처리했다. Squads 멤버 키 하나로 직접 보낸 키 교체는 거절된다. 교체 확정은 12월 5일 14:47(KST)에 같은 Squads 금고로 실행했고(거래 #4), 거래 쌍의 B사 송금 키가 제안했던 새 키 `CapovrKUoMTWGk6YxzyvrRns76CC395Z28yCg8UGtVoJ`로 바뀌었다. 표는 이 절 끝에 있다.
 
 | 단계 | 결과 | 트랜잭션 |
 |---|---|---|
@@ -198,3 +211,13 @@ B사 법인 지갑을 Squads v4 2-of-3 멀티시그로 만들고, 그 금고 주
 | Squads #3 승인 2/2 | 성공 | [`4aTAFMLa…`](https://explorer.solana.com/tx/4aTAFMLavSVKv4TSB5uER5u7xfN2GChwMice24cWMhBkmXUPxVhUsnNnEFC758LxspshcbihmYEe4cnjBqYWfjmB?cluster=devnet) |
 | Squads #3 실행: propose_rotation (B사 송금 키 교체, 24시간 대기) | 성공 | [`QjQR69CQ…`](https://explorer.solana.com/tx/QjQR69CQCRhY9YwYRpaVVmBNci9Q1UMkqLY7Psh5uKtAekrAwnJV6PaQ7jNHKoHm6mpHQcK1r3H4WmRxMtrJwFr?cluster=devnet) |
 | propose_rotation을 Squads 멤버 키 하나로 직접 시도 | 거절 `NotOwnCompanyRole` | [`3ypEL2ST…`](https://explorer.solana.com/tx/3ypEL2STANfjZeUasdNjsTSnw1f1mqbxatG4rDDbuXdvPPaNuZNx6dfYmiK1XsDn3HaqxHo1r5K3S11AonEb8ZXf?cluster=devnet) |
+
+### Squads 이어서: 송금 키 교체 확정 (12월 5일)
+
+| 단계 | 결과 | 트랜잭션 |
+|---|---|---|
+| Squads #4 거래 생성: confirm_rotation (B사 송금 키 교체 확정) | 성공 | [`4KMK71rb…`](https://explorer.solana.com/tx/4KMK71rb1Q2yWkPAF1KYiJnr5bDyzbiLYNaxBouhprRsD7gmuMouU9iGjpFK1iermtPVhrZWCUoy4ukAdpKz19ZW?cluster=devnet) |
+| Squads #4 제안 | 성공 | [`2dwMnh7D…`](https://explorer.solana.com/tx/2dwMnh7DBDCQXZCnGqGnzt8Q4KSNkwEGXeNTB9xhQGqUVardVyr6o8zrcUc2kv2nNDPHYAiPEbAE9TyJzswr7q3S?cluster=devnet) |
+| Squads #4 승인 1/2 | 성공 | [`2dJjYxFe…`](https://explorer.solana.com/tx/2dJjYxFe5cgNJ6QPbxvzBqgHk3vTT9FwxtKyyibjr9E74NRdLkVBCLe2pNBxFsMTaNdJj15FQwpJA7KZHQn5Er9f?cluster=devnet) |
+| Squads #4 승인 2/2 | 성공 | [`cLUvkVHr…`](https://explorer.solana.com/tx/cLUvkVHr623XWsWk12hwFyQiFcu4zpZxMHpyZddzftdMbH3jA7fj2LvZcUK5J95M64ie4Hp9Acr5kMadHmwVCvz?cluster=devnet) |
+| Squads #4 실행: confirm_rotation (B사 송금 키 교체 확정) | 성공 | [`jfVkHsWH…`](https://explorer.solana.com/tx/jfVkHsWHq76stLTy3SoDkQ574pMygBfRfUeeWVahVhUNC9AZc1MUvQdtm4HPHscAsnenWg17uKaupCCTA4s3t6e?cluster=devnet) |
