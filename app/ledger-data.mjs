@@ -3,6 +3,7 @@ import { conn, readProgram as program, idl, PID, PublicKey, chainTime, settlemen
 import { availableToday, verdict } from "./verdict.mjs";
 import { clusterFor } from "./cluster.mjs";
 import { resultBadge } from "./admin/display.mjs";
+import { orderEvents, payableHistory } from "./payment-history.mjs";
 
 const children = key => [{memcmp:{offset:8,bytes:String(key)}}];
 async function periodData({publicKey:key,account:s}, pair, now) {
@@ -40,7 +41,8 @@ export async function readLedger(address) {
   const key = new PublicKey(address);
   const [p, settlements, now, genesis] = await Promise.all([program.account.pair.fetch(key),program.account.settlement.all(children(key)),chainTime(),conn.getGenesisHash()]);
   const [vault, periods] = await Promise.all([conn.getTokenAccountBalance(p.vault),Promise.all(settlements.map(s=>periodData(s,p,now)))]);
-  return {pair:address,cluster:clusterFor(genesis,RPC),now, balance:vault.value.amount, vault:String(p.vault),identified:String(p.identified),
+  const cluster = clusterFor(genesis,RPC);
+  return {pair:address,cluster,localOrigin:cluster==="local" ? new URL(RPC).origin : undefined,now, balance:vault.value.amount, vault:String(p.vault),identified:String(p.identified),
     committed:String(p.committed),collected:String(p.collectedOutstanding),unidentified:String(p.unidentifiedRecorded),
     pauseUntil:Number(p.pauseUntil),periods:periods.sort((a,b)=>b.period-a.period)};
 }
@@ -63,7 +65,7 @@ function ledgerIx(ix) {
   if (!decoded) return null;
   const name = decoded.name.replace(/[A-Z]/g,c=>"_"+c.toLowerCase());
   const schema = idl.instructions.find(row=>row.name===name);
-  return {name, accounts:Object.fromEntries(schema.accounts.map((a,i)=>[a.name,String(ix.accounts[i])]))};
+  return {name, args:decoded.data, accounts:Object.fromEntries(schema.accounts.map((a,i)=>[a.name,String(ix.accounts[i])]))};
 }
 
 export async function readPayments(address,period) {
@@ -71,17 +73,30 @@ export async function readPayments(address,period) {
   const p = await program.account.pair.fetch(key);
   let out=0n, opened=false, complete=true, before;
   const failures=[];
+  const batches=[];
+  let historyKnown=true;
   do {
     const page=await conn.getSignaturesForAddress(settlement,{before,limit:100},"finalized");
     for (const entry of page) {
       const tx=await transaction(entry.signature);
       if (!tx?.meta) { complete=false; continue; }
+      const events=[];
       for (const [index,top] of tx.transaction.message.instructions.entries()) {
+        if (!tx.meta.innerInstructions && String(top.programId)!==String(PID) &&
+            top.accounts?.some(key=>String(key)===String(settlement))) historyKnown=false;
         const inner=tx.meta.innerInstructions?.find(group=>group.index===index)?.instructions ?? [];
         const group=[top,...inner];
         for (const [j,ix] of group.entries()) {
           const op=ledgerIx(ix);
           if (!op || op.accounts.settlement!==String(settlement) || op.accounts.pair!==address) continue;
+          if (!tx.meta.err && ["open_settlement","propose_statement","sign_statement","resign_statement","hold","pay"].includes(op.name)) {
+            // A containing program can handle a failed CPI. Outer success alone
+            // does not prove that a nested ledger change was applied.
+            if (j!==0) historyKnown=false;
+            if (op.name!=="pay") events.push({kind:op.name,number:op.args.number,
+              approved:op.args.terms?.approvedTotal?.toString(),due:op.args.terms?.payableAt?.toString(),
+              amount:op.args.amount?.toString()});
+          }
           if (op.name==="open_settlement" && !tx.meta.err) opened=true;
           if (op.name!=="pay") continue;
           if (tx.meta.err) {
@@ -89,6 +104,7 @@ export async function readPayments(address,period) {
             if (fail?.[0]===index && j===0) {
               const code=idl.errors.find(e=>e.code===fail[1]?.Custom);
               failures.push({time:tx.blockTime,signature:entry.signature,reason:code?.msg ?? "지급 명령 실행 실패",code:code?.name ?? "InstructionError"});
+              events.push({kind:"rejected",code:code?.name ?? "InstructionError"});
             } else if (fail?.[0]===index) complete=false;
             continue;
           }
@@ -103,12 +119,24 @@ export async function readPayments(address,period) {
             if (String(child.programId)===String(TOKEN_PROGRAM_ID) && ["transfer","transferChecked"].includes(child.parsed?.type)
               && info.source===String(p.vault) && info.destination===op.accounts.payee) transfers.push(BigInt(info.amount ?? info.tokenAmount.amount));
           }
-          if(transfers.length===1) out+=transfers[0]; else complete=false;
+          if(transfers.length===1) {
+            out+=transfers[0];
+            events.push({kind:"pay",amount:String(transfers[0])});
+          } else complete=false;
         }
       }
+      if(events.length) batches.push({slot:entry.slot,time:tx.blockTime,signature:entry.signature,events});
     }
     if (page.length<100 || opened) break;
     before=page.at(-1).signature;
   } while(before);
-  return {out:complete && opened ? String(out) : null, complete:complete && opened, failures};
+  let history=[];
+  if (complete && opened && historyKnown) {
+    const ordered=await orderEvents(batches,async slot=>{
+      try { return (await conn.getBlockSignatures(slot,"finalized")).signatures; }
+      catch { return []; }
+    });
+    history=payableHistory(ordered);
+  }
+  return {out:complete && opened ? String(out) : null, complete:complete && opened, failures, history};
 }

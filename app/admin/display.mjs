@@ -19,6 +19,22 @@ export function reconciliation(vault, paid, notes) {
   if ([vault,paid,notes].some(v=>v == null)) return "unknown";
   return BigInt(vault) === BigInt(paid) && BigInt(paid) === BigInt(notes) ? "match" : "mismatch";
 }
+export function blockedEvidence(activity, simulations) {
+  const records = [...new Map((activity?.failures ?? []).map(row => [row.signature, row])).values()];
+  if (records.length) return { count:records.length, source:"chain", partial:!activity.complete, records };
+  if (!activity?.complete) return { count:null, source:"unknown", records };
+  return { count:simulations.length, source:simulations.length ? "simulation" : "none", records };
+}
+export function transactionLink(signature, cluster, localOrigin) {
+  const label = esc(shortAddress(signature));
+  if (!/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(signature)) return label;
+  let query;
+  if (cluster === "mainnet") query = "";
+  else if (["devnet","testnet"].includes(cluster)) query = "?cluster=" + cluster;
+  else if (cluster === "local" && localOrigin) query = "?cluster=custom&customUrl=" + encodeURIComponent(localOrigin);
+  else return label;
+  return '<a target="_blank" rel="noreferrer" title="'+signature+'" href="https://explorer.solana.com/tx/'+signature+esc(query)+'">'+label+'</a>';
+}
 export function esc(value) {
   return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 }

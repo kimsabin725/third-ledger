@@ -40,8 +40,8 @@ nav { display: grid; gap: .28rem; }
 nav a { text-decoration: none; color: #dce7df; display: flex; align-items: center; gap: .75rem; padding: .65rem .8rem; border-radius: .45rem; font-weight: 580; }
 nav a span { font-size: 1.1rem; line-height: 1; width: 1.25rem; text-align: center; }
 nav a:hover, nav a[aria-current] { background: #284b40; color: #e4f3cb; }
-main { margin-left: 224px; padding: 0 clamp(1rem,3vw,3rem) 2rem; }
-main > *, fieldset > section { max-width: 1250px; margin-inline: auto; }
+body { padding-inline-start:224px; }
+main { width:calc(100% - clamp(2rem,6vw,6rem)); max-width:1200px; margin-inline:auto; padding-bottom:2rem; }
 .bar, .heading, .section-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .bar { padding: 1rem 0; border-bottom: 1px solid var(--line); font-size: .95rem; color: var(--muted); }
 .bar b { margin-inline: .45rem; font-weight: 400; }
@@ -79,7 +79,8 @@ h2 { font-size: 1.4rem; letter-spacing: -.04em; }
 table { border-collapse: collapse; width: 100%; white-space: nowrap; }
 td, th { padding: .72rem .65rem; text-align: left; }
 th { background: #f3f6f2; color: var(--muted); font-size: .95rem; }
-td { border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+table :is(th,td) { border-bottom: 1px solid var(--line); }
+td { font-variant-numeric: tabular-nums; }
 summary { cursor: pointer; font-weight: 620; color: var(--green); padding-block: .35rem; }
 .drill { margin-top: .85rem; }
 details[open] > summary { margin-bottom: .7rem; }
@@ -106,7 +107,7 @@ footer { padding-top: 1rem; border-top: 1px solid var(--line); color: var(--mute
   nav a { white-space: nowrap; padding: .5rem .65rem; font-size: 1rem; }
   nav a span { display: none; }
   .switcher { align-self: flex-start; min-width: 12rem; margin: 0; }
-  main { margin: 0; }
+  body { padding-inline-start:0; }
 }
 @media (max-width: 600px) {
   .heading { margin-top: 1.4rem; }
@@ -121,7 +122,6 @@ footer { padding-top: 1rem; border-top: 1px solid var(--line); color: var(--mute
 
 /* Shared ledger layout */
 :root { font-size: 100%; --green:#175845; --ink:#19342c; }
-main { width: auto; max-width: calc(1200px + 6rem); margin-right:auto; }
 .bar { position:sticky; top:0; z-index:2; min-height:2.8rem; padding:.45rem 0; background:#f4f6f3; }
 body[data-console="security"] .bar { background:#eef2f7; }
 html { scroll-padding-top:3.6rem; }
@@ -137,7 +137,9 @@ h1 { font-size:clamp(1.75rem,2.4vw,2.3rem); }
 .story-metrics strong { font-size:clamp(1.7rem,2.8vw,2.65rem); }
 .story-metrics .metric em { font-size:.88rem; line-height:1.4; }
 .metric.declines strong { color:#963b2d; }
-.blocked-link {color:#8c3528;font-size:.91rem;font-weight:650;}
+.metric .blocked-link {color:#8c3528;font-size:clamp(1.2rem,1.65vw,1.65rem);font-weight:700;line-height:1.35;text-decoration:none;text-wrap:balance;word-break:keep-all;}
+.blocked-link:hover {text-decoration:underline;}
+.evidence-signatures {display:flex;flex-wrap:wrap;gap:.25rem .7rem;}
 .check-values { display:grid; grid-template-columns:repeat(3,1fr); gap:.4rem; }
 .check-values div { display:grid; }
 .check-values b { font-size:clamp(1.2rem,1.65vw,1.8rem); color:var(--green); font-variant-numeric:tabular-nums; }
@@ -178,7 +180,10 @@ tr.blocked { background:#fff1ed; box-shadow:inset 4px 0 #b74833; color:#782f24; 
 @media (max-width:600px) { .state-row {grid-template-columns:1fr auto;} .state-row div {grid-column:1/-1;} .bar {gap:.35rem;font-size:.82rem;} .network {font-size:.78rem;} .story-metrics .metric {padding:.8rem;} .timeline {max-width:100%;} }
 
 
-.breakdown {display:flex;flex-wrap:wrap;gap:.6rem 1.6rem;margin:.8rem 0;}
+.breakdown {display:grid;gap:.5rem;margin:.8rem 0;}
+.breakdown > div {display:grid;grid-template-columns:minmax(8rem,1fr) minmax(5rem,auto) 3fr;align-items:baseline;gap:.75rem;border-top:1px solid var(--line);padding-top:.5rem;}
+.breakdown .explanation {text-align:left;color:var(--muted);font-size:.9rem;font-weight:400;}
+@media(max-width:600px){.breakdown > div {grid-template-columns:1fr auto;}.breakdown .explanation {grid-column:1/-1;}}
 .breakdown dt {color:var(--muted);font-size:.9rem;}
 .breakdown dd {margin:0;text-align:right;font-weight:650;font-variant-numeric:tabular-nums;}
 .status-badge {width:fit-content;background:#e7f2ef;color:#164936;border-radius:.5rem;padding:.2rem .65rem;}
