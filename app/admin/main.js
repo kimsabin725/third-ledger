@@ -1,16 +1,19 @@
 import { Buffer } from "buffer";
 import { clusterFor } from "../cluster.mjs";
-import { displayAmount, formatUsdc } from "../usdc.mjs";
+import { displayAmount } from "../usdc.mjs";
 import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import { BorshInstructionCoder } from "@anchor-lang/core/dist/esm/coder/borsh/instruction.js";
 import { BorshAccountsCoder } from "@anchor-lang/core/dist/esm/coder/borsh/accounts.js";
 import { convertIdlToCamelCase } from "@anchor-lang/core/dist/esm/idl.js";
 import { actionTemplate, checkMessage, operationInstruction, operationTransaction, refundTransaction, simulateRefund, squadsActions, walletActions } from "./actions.mjs";
-import { formatProtection, formatVault } from "./state.mjs";
+import { addressTag, kst, timeTag } from "./display.mjs";
+import { mountStory, installCopy } from "./story.mjs";
 import { evidenceFor, matchDeposit } from "./receipt.mjs";
 
 const el = id => document.getElementById(id);
 const securityView = document.body.dataset.console === "security";
+const story = mountStory(el("story"));
+installCopy();
 const securityActions = new Set(["pause","extend_pause","resume","propose_payee","cancel_payee","propose_rotation","confirm_rotation","cancel_rotation"]);
 function workspaceLinks(address) {
   const query = address ? "?" + new URLSearchParams({pair:address}) : "";
@@ -18,7 +21,14 @@ function workspaceLinks(address) {
   el("securityLink").href = "/admin/security" + query;
 }
 el(securityView ? "securityLink" : "settlementLink").setAttribute("aria-current","page");
-const config = await (await fetch("/admin/config")).json();
+const config = await fetch("/admin/config").then(response=>{
+  if(!response.ok)throw Error();
+  return response.json();
+}).catch(error=>{
+  el("status").textContent="조회 실패 · 콘솔의 RPC 설정을 읽지 못했습니다.";
+  el("pauseMetric").textContent="조회 실패";
+  throw error;
+});
 const conn = new Connection(config.rpc, "finalized");
 const coder = new BorshAccountsCoder(convertIdlToCamelCase(config.idl));
 const instructionCoder = new BorshInstructionCoder(config.idl);
@@ -60,12 +70,15 @@ function showAlerts(rows) {
   const items = rows.map(row => {
     const item = element("article", "");
     item.className = "alert-row";
-    const rule = element("span", row.rules?.join(", ") || "실행 결과");
+    const rule = element("span", row.rules?.map(r => r+" "+(({R1:"반복 거절",R2:"수취 주소 불일치",R3:"수취 계정 변경 제안",R4:"키 교체 제안",R5:"금고 직접 입금",R6:"업무 시간 외 고액 지시"})[r] ?? "")).join(" · ") || "실행 결과");
     rule.className = "counter";
-    const time = element("time", new Date(row.time).toLocaleString("ko-KR"));
+    const time = element("time", kst(Date.parse(row.time)/1000));
     time.dateTime = row.time;
-    const actions = { none: "추가 조치 없음", alert: "알림", pause: "정지", cancel_payee: "수취 변경 취소", cancel_rotation: "키 교체 취소" };
-    item.append(rule, time, element("p", [actions[row.action] ?? row.action, row.result].filter(Boolean).join(" · ")));
+    time.title = new Date(row.time).toISOString().replace("T"," ").slice(0,19)+" UTC";
+    const actions = { none: row.rules?.length ? "알림" : "추가 조치 없음", alert: "알림", pause: "자동 정지", cancel_payee: "수취 변경 취소", cancel_rotation: "키 교체 취소" };
+    const action = element("span", actions[row.action] ?? row.action ?? "알림");
+    action.className="pill "+(row.action==="pause"?"bad":"");
+    item.append(rule, time, action, element("p", row.result ?? ""));
     if (network === "devnet" && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(row.signature)) {
       const link = element("a", "거래 보기 ↗");
       link.href = "https://explorer.solana.com/tx/" + row.signature + "?cluster=devnet";
@@ -78,55 +91,19 @@ function showAlerts(rows) {
   });
   el("alerts").replaceChildren(...(items.length ? items : [element("p", "기록된 알림이 없습니다.")]));
 }
-function showSettlements(accounts, address, versions) {
-  const rows = accounts.map((s, index) => {
-    const row = element("tr", "");
-    const link = element("a", "상세 보기 ↗");
-    link.href = "/?" + new URLSearchParams({ pair: address, period: s.period });
-    link.target = "_blank";
-    link.rel = "noopener";
-    const cell = element("td", "");
-    cell.append(link);
-    const version = versions[index];
-    row.append(element("td", s.period), element("td", s.currentVersion ? "v" + s.currentVersion : "서명 대기"));
-    for (const amount of [version?.approvedTotal, s.paidTotal, version?.heldTotal]) {
-      const value = element("td", amount == null ? "—" : formatUsdc(amount));
-      value.className = "amount";
-      row.append(value);
-    }
-    row.append(cell);
-    return row;
-  });
-  if (!rows.length) {
-    const row = element("tr", "");
-    const cell = element("td", "등록된 정산 건이 없습니다.");
-    cell.colSpan = 6;
-    row.append(cell);
-    rows.push(row);
-  }
-  el("summaryRows").replaceChildren(...rows);
-  el("periodMetric").textContent = accounts.length + "건";
-  el("periodRange").textContent = accounts.length ? accounts.at(-1).period + " – " + accounts[0].period : "등록된 기간 없음";
-  el("paidMetric").textContent = formatUsdc(accounts.reduce((total, s) => total + BigInt(s.paidTotal.toString()), 0n));
-}
 async function load() {
   clearInterval(countdown);
-  for (const id of ["paidMetric","vaultMetric","pauseMetric","changeMetric","alertCount","periodMetric","periodRange","securityAlertCount","pauseTime"]) el(id).textContent = "—";
-  el("alerts").textContent = "조회 중…";
-  el("summaryRows").replaceChildren();
-  el("period").closest("details").ontoggle = null;
-  el("period").onchange = null;
-  el("period").replaceChildren();
-  el("settlements").hidden = true;
-  el("settlements").removeAttribute("src");
-  el("ledger").removeAttribute("href");
+  for (const id of ["pauseMetric","changeMetric","alertCount","securityAlertCount"]) el(id).textContent="조회 중…";
+  el("alerts").textContent="거래 기록을 조회하고 있습니다…";
+  story.clear();
   el("status").textContent = "체인에서 계정 상태를 조회하고 있습니다.";
   el("wire").value = "";
   el("record").replaceChildren();
   el("creditor").replaceChildren();
   el("state").textContent = "";
-  el("vaultBreakdown").textContent = "";
+
   el("roleRows").replaceChildren();
+  await networkReady;
   const { pair, records } = await pairState();
   const pairAddress = el("pair").value.trim();
   workspaceLinks(pairAddress);
@@ -139,21 +116,23 @@ async function load() {
     debtor_refund:String(pair.debtorRefund) };
   template();
   if (securityView) {
-    const response = await fetch("/admin/alerts?pair=" + encodeURIComponent(pairAddress));
-    if (response.ok) showAlerts(await response.json());
-    else el("alerts").textContent = "감시자 로그 조회 실패";
     await showSecurity(pair);
+    try {
+      const response=await fetch("/admin/alerts?pair="+encodeURIComponent(pairAddress));
+      if(!response.ok)throw Error();
+      showAlerts(await response.json());
+    } catch {
+      el("alerts").textContent="RPC 또는 감시자 기록 조회 실패 · 상태를 다시 조회하세요.";
+      el("securityAlertCount").textContent="조회 실패";
+    }
   } else {
-    const balance = (await conn.getTokenAccountBalance(pair.vault)).value.amount;
-    el("vaultMetric").textContent = formatUsdc(balance);
-    el("vaultBreakdown").textContent = formatVault(pair,balance,records.filter(r=>!r.account.returned).length);
-    await loadSettlements(pairAddress);
+    await story.load(pairAddress,url.searchParams.get("period"));
   }
   for (const r of records.filter(r => !r.account.returned)) {
     el("record").add(option(r.publicKey, "#" + r.account.index + " · " + displayAmount(r.account.amount) + " · " + r.account.source));
   }
   for (const [name, key] of Object.entries(pair.creditorRoles)) el("creditor").add(option(key, name + " · " + key));
-  el("status").textContent = "최근 조회 " + new Date().toLocaleTimeString("ko-KR");
+  el("status").innerHTML = addressTag(pairAddress,network)+" · 최근 조회 "+timeTag(Math.floor(Date.now()/1000));
 }
 
 async function showSecurity(pair) {
@@ -173,15 +152,31 @@ async function showSecurity(pair) {
   const roleRows = roles.map(([group,label,key])=>{
     const row = element("tr","");
     row.append(element("td",group),element("td",label),element("td",String(key)));
+    row.cells[2].innerHTML=addressTag(key,network);
     el("roleRows").append(row);
     return row;
   });
+  let previousMarkup;
   const renderState = () => {
     const elapsed = Math.floor((performance.now() - sampledAt) / 1000);
     const secondsLeft = Math.max(0, Number(pair.pauseUntil) - now - elapsed);
-    el("pauseTime").textContent = secondsLeft ? "정지 종료까지 " + secondsLeft + "초" : "현재 정지 시간 없음";
-    el("pauseMetric").textContent = Number(pair.pauseUntil) > now + elapsed ? "정지 중" : Number(pair.pausedAt) ? "해제 대기" : pair.active ? "활성" : "수락 대기";
-    el("state").textContent = formatProtection(pair,now + elapsed);
+    const minutes = Math.ceil(secondsLeft/60);
+    const remaining = String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0");
+    el("pauseTime").innerHTML=secondsLeft ? "종료 "+timeTag(Number(pair.pauseUntil)) : Number(pair.pausedAt) ? "양사 해제 서명 대기" : "현재 정지 없음";
+    el("pauseMetric").textContent=secondsLeft ? "정지 중 · 남은 시간 "+remaining : Number(pair.pausedAt) ? "해제 대기" : pair.active ? "정상 운영" : "수락 대기";
+    el("pauseMetric").classList.toggle("paused",!!secondsLeft);
+    const row=(label,status,body)=>'<div class="state-row"><strong>'+label+'</strong><span class="pill '+(status==="없음"?'':'pending')+'">'+status+'</span><div>'+body+'</div></div>';
+    const change=(label,proposal,canceller)=>row(label,proposal?"대기 중":"없음",proposal?addressTag(proposal.account ?? proposal.newKey,network)+" · 확정 가능 "+timeTag(Number(proposal.readyAt))+" · 남은 "+Math.max(0,Math.ceil((Number(proposal.readyAt)-now-elapsed)/60))+"분 · 취소 "+canceller:"");
+    const interval=(label,from,to)=>row(label,Number(to)?"기록됨":"없음",Number(to)?timeTag(Number(from))+" ~ "+timeTag(Number(to)):"");
+    const markup=[
+      row("정지",secondsLeft?"진행 중":Number(pair.pausedAt)?"해제 대기":"없음",Number(pair.pausedAt)?addressTag(pair.pausedBy,network)+" · 시작 "+timeTag(Number(pair.pausedAt)):""),
+      change("수취 계정 변경",pair.pendingPayee,"채무자 명세 서명자·보관업자"),
+      change("채무자 키 교체",pair.pendingDebtorRotation,"채권자 서명자·보관업자"),
+      change("채권자 키 교체",pair.pendingCreditorRotation,"채무자 명세 서명자·보관업자"),
+      interval("채무자 의심 기간",pair.debtorSuspectFrom,pair.debtorSuspectTo),interval("채권자 의심 기간",pair.creditorSuspectFrom,pair.creditorSuspectTo),
+      interval("열린 사건의 서명 점검 기간",Number(pair.pausedAt)-7*86400,pair.pausedAt)
+    ].join("");
+    if(markup!==previousMarkup) {el("state").innerHTML=markup; previousMarkup=markup;}
     const connected = String(developmentKey?.publicKey ?? wallet?.publicKey);
     roles.forEach(([,label,key],i)=>{
       const text = String(key) === connected ? label + " · 연결한 지갑" : label;
@@ -192,51 +187,11 @@ async function showSecurity(pair) {
   countdown = setInterval(renderState, 1000);
 }
 
-async function loadSettlements(pairAddress) {
-  const settlements = await conn.getProgramAccounts(new PublicKey(approvedProgram), { filters: [
-    { memcmp: coder.memcmp("settlement") }, { memcmp: { offset:8, bytes:pairAddress } }
-  ] });
-  const entries = settlements.map(row => ({key:row.pubkey, account:coder.decode("settlement",row.account.data)})).sort((a,b)=>b.account.period-a.account.period);
-  const accounts = entries.map(row=>row.account);
-  const versions = new Array(entries.length);
-  const active = entries.flatMap(({key,account},index) => {
-    if (!account.currentVersion) return [];
-    const number = Buffer.alloc(2);
-    number.writeUInt16LE(account.currentVersion);
-    const [address] = PublicKey.findProgramAddressSync([Buffer.from("version"),key.toBuffer(),number],new PublicKey(approvedProgram));
-    return [{index,address}];
-  });
-  for (let i=0;i<active.length;i+=100) {
-    const batch = active.slice(i,i+100);
-    const infos = await conn.getMultipleAccountsInfo(batch.map(row=>row.address));
-    infos.forEach((info,n)=>{
-      if (!info || String(info.owner)!==approvedProgram) throw new Error("현재 명세 계정을 확인할 수 없습니다.");
-      versions[batch[n].index] = coder.decode("version",info.data);
-    });
-  }
-  showSettlements(accounts, pairAddress, versions);
-  const periods = accounts.map(s => s.period);
-  el("period").replaceChildren(...periods.map(p=>option(String(p),String(p))));
-  const requested = Number(new URLSearchParams(location.search).get("period"));
-  if (periods.includes(requested)) el("period").value = String(requested);
-  const drill = el("period").closest("details");
-  const showPeriod = () => {
-    el("settlements").hidden = !periods.length || !drill.open;
-    if (periods.length) el("ledger").href = "/?pair=" + encodeURIComponent(pairAddress) + "&period=" + encodeURIComponent(el("period").value);
-    else el("ledger").removeAttribute("href");
-    if (!el("settlements").hidden) el("settlements").src = el("ledger").href;
-    else el("settlements").removeAttribute("src");
-  };
-  el("period").onchange = showPeriod;
-  drill.ontoggle = showPeriod;
-  showPeriod();
-}
-
 async function allowedNetwork() {
   if (config.idl.address !== approvedProgram) throw new Error("프로그램 ID가 다릅니다.");
   const genesis = await conn.getGenesisHash();
   network = clusterFor(genesis, config.rpc);
-  el("network").textContent = "Solana · " + network;
+  el("network").textContent = network==="devnet" ? "devnet 시연 금액: 기획안의 1 = 0.001 USDC" : "Solana · "+network;
   if (!["local","devnet"].includes(network)) throw new Error("로컬 체인과 devnet에서 사용할 수 있습니다.");
 }
 
@@ -301,7 +256,15 @@ function bind(id, run) {
     el("fields").disabled = true;
     el("sign").disabled = true;
     try { await run(); }
-    catch (e) { reset(); el("status").textContent = e.message; }
+    catch (e) {
+      reset();
+      const message=/fetch|429|rpc|timeout|network|failed to get/i.test(e.message) ? "RPC 연결 오류 · 잠시 후 다시 조회하세요." : e.message;
+      el("status").textContent = id==="load" ? "조회 실패 · "+message : e.message;
+      if(id==="load"){
+        el("pauseMetric").textContent="조회 실패";
+        el("story").textContent=el("status").textContent;
+      }
+    }
     finally { el("fields").disabled = false; el("sign").disabled = !reviewed; }
   };
 }
@@ -399,7 +362,7 @@ el("keyFile").onchange = async () => {
   } catch(e) { el("status").textContent=e.message; }
   el("keyFile").value = "";
 };
-allowedNetwork().then(()=>{el("keyLabel").hidden=false;}).catch(()=>{if(el("network").textContent==="네트워크 확인 중") el("network").textContent="네트워크 확인 실패";});
+const networkReady=allowedNetwork().then(()=>{el("keyLabel").hidden=false;}).catch(()=>{if(el("network").textContent==="네트워크 확인 중") el("network").textContent="네트워크 확인 실패";});
 
 function selectSection() {
   const links = document.querySelectorAll("nav a");

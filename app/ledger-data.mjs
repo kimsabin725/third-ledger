@@ -1,0 +1,114 @@
+import { getAccount, TokenAccountNotFoundError, TokenInvalidAccountOwnerError, TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { conn, readProgram as program, idl, PID, PublicKey, chainTime, settlementPda, RPC } from "../scripts/read-client.mjs";
+import { availableToday, verdict } from "./verdict.mjs";
+import { clusterFor } from "./cluster.mjs";
+import { resultBadge } from "./admin/display.mjs";
+
+const children = key => [{memcmp:{offset:8,bytes:String(key)}}];
+async function periodData({publicKey:key,account:s}, pair, now) {
+  const [versionRows, instructions] = await Promise.all([
+    program.account.version.all(children(key)), program.account.payInstruction.all(children(key))
+  ]);
+  const versions = versionRows.map(row=>row.account).sort((a,b)=>a.number-b.number);
+  const current = versions.find(v=>v.number===s.currentVersion);
+  const paid = new Map(s.notePaid.map(n=>[String(n.note),BigInt(n.paid)]));
+  const lines = new Map((current?.lines ?? []).map(l=>[String(l.note),l]));
+  const keys = [...new Set([...lines.keys(),...paid.keys()])];
+  const notes = keys.length ? await program.account.note.fetchMultiple(keys) : [];
+  let payeeState = "ok";
+  if (current) {
+    try {
+      const account = await getAccount(conn,current.payee);
+      if (!account.mint.equals(pair.mint)) payeeState="wrong-mint";
+      else if (account.isFrozen) payeeState="frozen";
+    } catch (error) {
+      if (!(error instanceof TokenAccountNotFoundError || error instanceof TokenInvalidAccountOwnerError)) throw error;
+      payeeState="missing";
+    }
+  }
+  return { period:s.period, version:s.currentVersion, paid:String(s.paidTotal), notesPaid:String([...paid.values()].reduce((sum,n)=>sum+n,0n)),
+    approved:String(current?.approvedTotal ?? 0), held:String(current?.heldTotal ?? 0), today:String(current ? availableToday(current,s,now) : 0),
+    due:Number(current?.payableAt ?? 0), payee:current ? String(current.payee) : null,
+    timeline:versions.map(v=>({number:v.number,status:Object.keys(v.status)[0],debtor:Number(v.debtorSignedAt),creditor:Number(v.creditorSignedAt)})),
+    notes:keys.map((k,i)=>({number:notes[i]?.number ?? k,approved:String(lines.get(k)?.approved ?? 0),held:String(lines.get(k)?.held ?? 0),paid:String(paid.get(k) ?? 0)})),
+    instructions:instructions.map(({account:i})=>({request:i.requestNo,amount:String(i.amount),version:i.version,
+      result:resultBadge(verdict(i,s,versions,now,pair,paid,payeeState))})).sort((a,b)=>a.request.localeCompare(b.request, "ko",{numeric:true}))
+  };
+}
+
+export async function readLedger(address) {
+  const key = new PublicKey(address);
+  const [p, settlements, now, genesis] = await Promise.all([program.account.pair.fetch(key),program.account.settlement.all(children(key)),chainTime(),conn.getGenesisHash()]);
+  const [vault, periods] = await Promise.all([conn.getTokenAccountBalance(p.vault),Promise.all(settlements.map(s=>periodData(s,p,now)))]);
+  return {pair:address,cluster:clusterFor(genesis,RPC),now, balance:vault.value.amount, vault:String(p.vault),identified:String(p.identified),
+    committed:String(p.committed),collected:String(p.collectedOutstanding),unidentified:String(p.unidentifiedRecorded),
+    pauseUntil:Number(p.pauseUntil),periods:periods.sort((a,b)=>b.period-a.period)};
+}
+
+// Only immutable finalized transactions are cached. A missing RPC response is retried.
+const receipts = new Map();
+async function transaction(signature) {
+  if (receipts.has(signature)) return receipts.get(signature);
+  const tx = await conn.getParsedTransaction(signature,{commitment:"finalized",maxSupportedTransactionVersion:0});
+  if (tx?.meta) {
+    if (receipts.size >= 256) receipts.delete(receipts.keys().next().value);
+    receipts.set(signature,tx);
+  }
+  return tx;
+}
+
+function ledgerIx(ix) {
+  if (String(ix.programId)!==String(PID) || !ix.data) return null;
+  const decoded = program.coder.instruction.decode(ix.data,"base58");
+  if (!decoded) return null;
+  const name = decoded.name.replace(/[A-Z]/g,c=>"_"+c.toLowerCase());
+  const schema = idl.instructions.find(row=>row.name===name);
+  return {name, accounts:Object.fromEntries(schema.accounts.map((a,i)=>[a.name,String(ix.accounts[i])]))};
+}
+
+export async function readPayments(address,period) {
+  const key = new PublicKey(address), settlement = settlementPda(key,period);
+  const p = await program.account.pair.fetch(key);
+  let out=0n, opened=false, complete=true, before;
+  const failures=[];
+  do {
+    const page=await conn.getSignaturesForAddress(settlement,{before,limit:100},"finalized");
+    for (const entry of page) {
+      const tx=await transaction(entry.signature);
+      if (!tx?.meta) { complete=false; continue; }
+      for (const [index,top] of tx.transaction.message.instructions.entries()) {
+        const inner=tx.meta.innerInstructions?.find(group=>group.index===index)?.instructions ?? [];
+        const group=[top,...inner];
+        for (const [j,ix] of group.entries()) {
+          const op=ledgerIx(ix);
+          if (!op || op.accounts.settlement!==String(settlement) || op.accounts.pair!==address) continue;
+          if (op.name==="open_settlement" && !tx.meta.err) opened=true;
+          if (op.name!=="pay") continue;
+          if (tx.meta.err) {
+            const fail=tx.meta.err.InstructionError;
+            if (fail?.[0]===index && j===0) {
+              const code=idl.errors.find(e=>e.code===fail[1]?.Custom);
+              failures.push({time:tx.blockTime,signature:entry.signature,reason:code?.msg ?? "지급 명령 실행 실패",code:code?.name ?? "InstructionError"});
+            } else if (fail?.[0]===index) complete=false;
+            continue;
+          }
+          // Count the token transfer beneath this pay invocation only.
+          const height=j===0 ? 1 : ix.stackHeight;
+          if (!height) {complete=false;continue;}
+          const transfers=[];
+          for(let k=j+1;k<group.length;k++){
+            const child=group[k];
+            if ((child.stackHeight ?? 2)<=height) break;
+            const info=child.parsed?.info;
+            if (String(child.programId)===String(TOKEN_PROGRAM_ID) && ["transfer","transferChecked"].includes(child.parsed?.type)
+              && info.source===String(p.vault) && info.destination===op.accounts.payee) transfers.push(BigInt(info.amount ?? info.tokenAmount.amount));
+          }
+          if(transfers.length===1) out+=transfers[0]; else complete=false;
+        }
+      }
+    }
+    if (page.length<100 || opened) break;
+    before=page.at(-1).signature;
+  } while(before);
+  return {out:complete && opened ? String(out) : null, complete:complete && opened, failures};
+}
