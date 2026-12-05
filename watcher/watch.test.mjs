@@ -1,10 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import anchor, { Program } from "@anchor-lang/core";
+import { PublicKey } from "@solana/web3.js";
 import { evaluate, decisionFor } from "./rules.mjs";
 import { configuredModels, judge, parseDecision } from "./judge.mjs";
 import { act } from "./act.mjs";
-import { eventsFor } from "./events.mjs";
+import { eventsFor, instructionAmount } from "./events.mjs";
+import { readJournal } from "./journal.mjs";
 import { pollCycle, readAtStartup } from "./poll.mjs";
 const p = JSON.parse(fs.readFileSync(new URL("./policy.json", import.meta.url)));
 const base = { pair: "pair", time: 0, signers: [], name: "pay", signature: "one", error: null };
@@ -115,4 +120,137 @@ test("모델을 설정하지 않으면 외부 호출 없이 알림을 남긴다"
   const answer = await judge(base,{key:"mock",models:[],fetchImpl:()=>{calls++;}});
   assert.equal(calls,0);
   assert.equal(answer.action,"alert");
+});
+
+test("지시 금액을 읽을 때 계정 해석 실패와 RPC 실패를 구분한다", async () => {
+  const idl = JSON.parse(fs.readFileSync(new URL("../idl/third_ledger-devnet.json", import.meta.url)));
+  const owner = new PublicKey(idl.address);
+  const connection = { getAccountInfo: async () => null };
+  const program = new Program(idl, {connection});
+  assert.equal(await instructionAmount(program, owner), null);
+  connection.getAccountInfo = async () => ({owner, data:Buffer.alloc(32)});
+  assert.equal(await instructionAmount(program, owner), null);
+  const data = await program.coder.accounts.encode("payInstruction", {
+    settlement:owner,requestNo:"fixture",version:1,amount:new anchor.BN(42),allocs:[],
+    approved:true,executed:false,cancelled:false,bump:1
+  });
+  connection.getAccountInfo = async () => ({owner,data});
+  assert.equal(await instructionAmount(program, owner),"42");
+  const rpcError = Error("RPC timeout");
+  connection.getAccountInfo = async () => { throw rpcError; };
+  await assert.rejects(instructionAmount(program, owner), error => error === rpcError);
+});
+
+test("R2는 지급·송금 요청만 정지하고 제안의 수취 오류는 알린다", () => {
+  for (const [name, action] of [
+    ["pay","pause"], ["request_remittance","pause"], ["accept_pair","alert"],
+    ["propose_payee","alert"], ["propose_statement","alert"]
+  ]) {
+    const e = {...base,name,error:"PayeeNotRegistered",currentSigners:true,ledgerError:true};
+    assert.equal(decisionFor(evaluate(e,[e],p),{action:"pause"}),action);
+  }
+});
+
+test("재시작은 깨진 로그 줄을 건너뛰고 경고에 내용은 싣지 않는다", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),"ledger-journal-"));
+  t.after(() => fs.rmSync(dir,{recursive:true,force:true}));
+  const file = path.join(dir,"log");
+  fs.writeFileSync(file,'{"n":1}\n{"broken\n{"n":2}\n');
+  const rows = [], warnings = [];
+  await readJournal(file, row => rows.push(row.n), message => warnings.push(message));
+  assert.deepEqual(rows,[1,2]);
+  assert.equal(warnings.length,1);
+  assert.match(warnings[0],/2행/);
+  assert.doesNotMatch(warnings[0],/broken/);
+});
+
+async function loadWatch() {
+  // The public IDL also permits running this offline test before a local build.
+  const savedIdl = process.env.IDL;
+  process.env.IDL = "idl/third_ledger-devnet.json";
+  try { return (await import("./run.mjs")).watch; }
+  finally { if (savedIdl === undefined) delete process.env.IDL; else process.env.IDL = savedIdl; }
+}
+
+test("한 거래의 조회와 정지 실행이 실패해도 뒤 사건을 처리하고 재시작 뒤 미완료 동작만 재시도한다", async t => {
+  const watch = await loadWatch();
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(),"ledger-actions-"));
+  t.after(() => fs.rmSync(directory,{recursive:true,force:true}));
+  const pair = PublicKey.default.toBase58();
+  const options = {pairs:[pair],key:{publicKey:PublicKey.default},once:true};
+  const oldProposal = {...base,pair,signature:"old",index:"0",name:"propose_statement",
+    error:"PayeeNotRegistered",ledgerError:true,currentSigners:true};
+  fs.writeFileSync(path.join(directory,"local.jsonl"),
+    JSON.stringify({pair,event:oldProposal,action:"pause",rules:["R2"],answer:{action:"none"}})+"\n");
+  const entries = ["read","pause","later"].map((signature,slot)=>({signature,slot,blockTime:0}));
+  const completed = [], inspected = [];
+  let failRead = true, attempts = 0, now = 1;
+  const connection = {
+    rpcEndpoint:"http://127.0.0.1", getGenesisHash:async()=>"local",
+    getSignaturesForAddress:async()=>entries, getParsedTransaction:async signature=>({signature,meta:{},blockTime:0})
+  };
+  const runtime = {
+    directory, connection, clock:async()=>now,
+    ledger:{account:{pair:{fetch:async()=>({custodian:PublicKey.default,vault:PublicKey.default})}}},
+    decode:async ({signature}) => {
+      inspected.push(signature);
+      if (signature==="read" && failRead) throw Error("read timeout");
+      return [{...base,pair,signature,index:"0",currentSigners:true,ledgerError:true,
+        error:signature==="pause" ? "PayeeMismatch" : null}];
+    },
+    perform:async (action,event,{audit}) => {
+      if (++attempts<=2) throw Error("act timeout");
+      completed.push(event.signature);
+      audit({action,result:"확정"});
+    }
+  };
+  await assert.rejects(watch(options,runtime),/read timeout/);
+  assert.deepEqual(inspected,["read","pause","later"]);
+  failRead = false;
+  await assert.rejects(watch(options,runtime),/act timeout/);
+  assert.equal(inspected.filter(s=>s==="read").length,2);
+  now += p.windowSeconds;
+  await watch(options,runtime);
+  await watch(options,runtime);
+  assert.deepEqual(completed,["pause"]);
+  assert.equal(attempts,3);
+});
+
+test("로그 쓰기가 막혀도 오류 보고는 다음 거래 쌍의 조회를 막지 않는다", async t => {
+  const watch = await loadWatch();
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(),"ledger-write-"));
+  t.after(() => fs.rmSync(directory,{recursive:true,force:true}));
+  const warnings = t.mock.method(console,"error",()=>{});
+  const pairs = [PublicKey.default.toBase58(), new PublicKey(Buffer.alloc(32,1)).toBase58()];
+  const scanned = [];
+  let clocks = 0;
+  const runtime = {
+    directory, connection:{rpcEndpoint:"http://localhost",getGenesisHash:async()=>"local"},
+    clock:async()=>{
+      if (++clocks===2) fs.mkdirSync(path.join(directory,"local.jsonl"));
+      return 1;
+    },
+    ledger:{account:{pair:{fetch:async address=>{
+      scanned.push(String(address));
+      throw Error("pair read");
+    }}}}
+  };
+  await assert.rejects(watch({pairs,key:{},once:true},runtime),/pair read/);
+  assert.deepEqual(scanned,pairs);
+  assert.equal(warnings.mock.callCount(),2);
+});
+
+test("전송 결과가 불확실하면 같은 서명을 확인하고 새 정지 거래를 만들지 않는다", async () => {
+  const results = [];
+  let status = null;
+  const context = {
+    key:{publicKey:PublicKey.default},program:{account:{pair:{fetch:async()=>({custodian:PublicKey.default})}}},
+    conn:{getSignatureStatuses:async()=>({value:[status]}),getBlockHeight:async()=>10},
+    previousAttempt:{signature:"recorded",lastValidBlockHeight:11},audit:row=>results.push(row)
+  };
+  await act("pause",base,context);
+  assert.deepEqual(results,[]);
+  status = {err:null,confirmationStatus:"confirmed"};
+  await act("pause",base,context);
+  assert.deepEqual(results,[{action:"pause",result:"확정",signature:"recorded"}]);
 });

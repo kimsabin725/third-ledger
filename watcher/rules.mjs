@@ -3,7 +3,8 @@ export function evaluate(event, history, policy) {
   const untrusted = e => e.error && !e.currentSigners && e.signers.some(s => ["역할 없음", "교체된 옛 키"].includes(s.role));
   const trusted = e => !!e.error && e.currentSigners === true;
   const mismatch = e => ["PayeeMismatch", "PayeeNotRegistered"].includes(e.error);
-  const confirmedMismatch = e => trusted(e) && mismatch(e) && e.ledgerError === true;
+  const confirmedMismatch = e => ["pay", "request_remittance"].includes(e.name) &&
+    trusted(e) && mismatch(e) && e.ledgerError === true;
   const repeated = matches => new Set(recent.filter(matches).map(e => e.signature)).size >= policy.rejections;
   const repeatedTrusted = repeated(trusted);
   const rules = [];

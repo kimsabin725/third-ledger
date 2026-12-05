@@ -2,7 +2,6 @@ import fs from "node:fs";
 import { clusterFor } from "../app/cluster.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createInterface } from "node:readline";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { ROOT, conn, idl, readProgram as program, chainTime } from "../scripts/read-client.mjs";
 import { act } from "./act.mjs";
@@ -10,15 +9,16 @@ import { roles, eventsFor } from "./events.mjs";
 import { judge, configuredModels } from "./judge.mjs";
 import { pollCycle, readAtStartup } from "./poll.mjs";
 import { evaluate, decisionFor } from "./rules.mjs";
+import { eventId, PendingActions, readJournal } from "./journal.mjs";
 
 export const policy = JSON.parse(fs.readFileSync(new URL("./policy.json", import.meta.url)));
 const logDir = fileURLToPath(new URL("./log/", import.meta.url));
 
-async function signatures(address, since) {
+async function signatures(connection, address, since) {
   const rows = [];
   let before;
   for (;;) {
-    const page = await conn.getSignaturesForAddress(address, { before, limit: 100 }, "confirmed");
+    const page = await connection.getSignaturesForAddress(address, { before, limit: 100 }, "confirmed");
     for (const item of page) {
       if (item.blockTime != null && item.blockTime < since) return rows;
       rows.push(item);
@@ -28,13 +28,16 @@ async function signatures(address, since) {
   }
 }
 
-export async function watch({ pairs, key, apiKey, models, once = false, decide = judge }) {
+export async function watch({ pairs, key, apiKey, models, once = false, decide = judge }, {
+  connection = conn, ledger = program, clock = chainTime, directory = logDir, decode = eventsFor, perform = act
+} = {}) {
   const startup = { once, interval: policy.pollMs, report: error => console.error("감시자 시작 조회 실패", error.message) };
-  const genesis = await readAtStartup(() => conn.getGenesisHash(), startup);
-  if (!["local","devnet"].includes(clusterFor(genesis, conn.rpcEndpoint))) throw new Error("로컬 체인과 devnet 전용이다.");
-  fs.mkdirSync(logDir, { recursive: true, mode: 0o700 });
-  const file = path.join(logDir, genesis + ".jsonl");
+  const genesis = await readAtStartup(() => connection.getGenesisHash(), startup);
+  if (!["local","devnet"].includes(clusterFor(genesis, connection.rpcEndpoint))) throw new Error("로컬 체인과 devnet 전용이다.");
+  await readAtStartup(() => fs.mkdirSync(directory, { recursive: true, mode: 0o700 }), startup);
+  const file = path.join(directory, genesis + ".jsonl");
   const history = [], seen = new Map(), oldKeys = new Map();
+  const pending = new PendingActions();
   const remember = row => {
     if (row.roles) {
       if (!oldKeys.has(row.pair)) oldKeys.set(row.pair, new Set());
@@ -42,24 +45,40 @@ export async function watch({ pairs, key, apiKey, models, once = false, decide =
     }
     if (row.event) {
       history.push(row.event);
-      seen.set(row.event.pair + "/" + row.event.signature + "/" + row.event.index, row.event.time);
+      seen.set(eventId(row.event), row.event.time);
     }
   };
   const audit = row => {
     const serialized = JSON.stringify({ loggedAt: new Date().toISOString(), ...row });
     const line = apiKey ? serialized.replaceAll(apiKey, "[redacted]") : serialized;
-    fs.appendFileSync(file, line + "\n", { mode: 0o600 });
+    // A partial last line must not swallow the next decision on replay.
+    fs.appendFileSync(file, "\n" + line + "\n", { mode: 0o600 });
     if (row.rules?.length || (row.action && row.action !== "none") || row.error) console.log(line);
   };
-  if (fs.existsSync(file)) {
-    const cutoff = await readAtStartup(chainTime, startup) - policy.windowSeconds;
-    const lines = createInterface({ input:fs.createReadStream(file, { encoding:"utf8" }), crlfDelay:Infinity });
-    for await (const line of lines) {
-      if (!line) continue;
-      const row = JSON.parse(line);
-      if (row.roles || row.event?.time >= cutoff) remember(row);
+  function report(error, pair, trigger) {
+    const message = String(error.message).slice(0,500);
+    try { audit({ pair, trigger, error: message }); }
+    catch (diskError) {
+      console.error("감시자 기록 실패", diskError.code, apiKey ? message.replaceAll(apiKey, "[redacted]") : message);
     }
   }
+  const cutoff = await readAtStartup(clock, startup) - policy.windowSeconds;
+  await readAtStartup(async () => {
+    history.length = 0;
+    seen.clear();
+    oldKeys.clear();
+    pending.entries.clear();
+    await readJournal(file, row => {
+      if (row.event && !row.eventId && row.event.time >= cutoff) {
+        // Earlier versions also recorded actions that the current rules only alert on.
+        const decision = evaluate(row.event, [...history, row.event], policy);
+        if (decisionFor(decision, row.answer ?? {}) === row.action) pending.remember(row);
+      } else if (row.eventId || row.result) {
+        pending.remember(row);
+      }
+      if (row.roles || row.event?.time >= cutoff) remember(row);
+    });
+  }, startup);
   const previousRoles = new Map();
   function prepare(now) {
     const since = now - policy.windowSeconds;
@@ -67,44 +86,68 @@ export async function watch({ pairs, key, apiKey, models, once = false, decide =
     for (let i = history.length - 1; i >= 0; i--) if (history[i].time < since) history.splice(i,1);
   }
 
+  async function execute(item, now) {
+    const { event, action, previousAttempt } = item;
+    const log = details => {
+      const row = { pair: event.pair, trigger: event.signature, eventId: eventId(event), ...details };
+      audit(row);
+      pending.remember(row);
+    };
+    await perform(action, event, { conn: connection, program: ledger, idl, key, now, previousAttempt, audit: log });
+  }
+
   async function scan(pairKey, now) {
     const since = now - policy.windowSeconds;
+    let firstError;
+    const failed = (error, signature) => {
+      firstError ??= error;
+      report(error, pairKey, signature);
+    };
+    for (const item of pending.entries.values()) {
+      if (item.event.pair !== pairKey) continue;
+      try { await execute(item, now); } catch (error) { failed(error, item.event.signature); }
+    }
     const addr = new PublicKey(pairKey);
-    const p = await program.account.pair.fetch(addr);
+    const p = await ledger.account.pair.fetch(addr);
     if (!p.custodian.equals(key.publicKey)) throw new Error("설정한 거래 쌍의 보관업자가 다르다.");
     const current = roles(p);
     if (JSON.stringify(current) !== previousRoles.get(pairKey)) {
       const row = { pair: pairKey, roles: current };
       audit(row); remember(row); previousRoles.set(pairKey, JSON.stringify(current));
     }
-    const pages = await Promise.all([addr,p.vault].map(a => signatures(a,since)));
+    const pages = await Promise.all([addr,p.vault].map(a => signatures(connection,a,since)));
     const rows = [...new Map(pages.flat().map(r => [r.signature,r])).values()].sort((a,b) => a.slot-b.slot);
-    for (const r of rows) {
-      if (r.blockTime == null || seen.has(pairKey + "/tx/" + r.signature)) continue;
-      const tx = await conn.getParsedTransaction(r.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
-      if (!tx?.meta || tx.blockTime == null) continue;
-      for (const e of await eventsFor(tx, pairKey, p, oldKeys.get(pairKey), program, idl)) {
-        const id = pairKey + "/" + e.signature + "/" + e.index;
+    async function inspect(r) {
+      const tx = await connection.getParsedTransaction(r.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      if (!tx?.meta || tx.blockTime == null) return;
+      for (const e of await decode(tx, pairKey, p, oldKeys.get(pairKey), ledger, idl)) {
+        const id = eventId(e);
         if (seen.has(id)) continue;
         const decision = evaluate(e, [...history,e], policy);
         const log = row => audit({ pair: pairKey, trigger: e.signature, ...row });
         const answer = decision.judge ? await decide(e, { key: apiKey, models, timeoutMs: policy.timeoutMs, audit: log }) : { action: "none", reason: "", model: null };
         const action = decisionFor(decision, answer);
-        const row = { event: e, rules: decision.rules, answer, action, pair: pairKey };
+        const row = { event: e, eventId: id, rules: decision.rules, answer, action, pair: pairKey };
         audit(row); remember(row);
-        if (!["none","alert"].includes(action)) {
-          try { await act(action, e, { conn, program, idl, key, now, audit: log }); }
-          catch (error) { log({ action, error: String(error.message).slice(0,500) }); }
+        pending.remember(row);
+        const item = pending.entries.get(id);
+        if (item) {
+          try { await execute(item, now); } catch (error) { failed(error, e.signature); }
         }
       }
       seen.set(pairKey + "/tx/" + r.signature, r.blockTime);
     }
+    for (const r of rows) {
+      if (r.blockTime == null || seen.has(pairKey + "/tx/" + r.signature)) continue;
+      try { await inspect(r); } catch (error) { failed(error, r.signature); }
+    }
+    if (once && firstError) throw firstError;
   }
 
   do {
     const error = await pollCycle(pairs, {
-      clock: chainTime, prepare, scan,
-      report: (error, pair) => audit({ pair, error: String(error.message).slice(0,500) })
+      clock, prepare, scan,
+      report
     });
     if (once && error) throw error;
     if (!once) await new Promise(r => setTimeout(r, policy.pollMs));

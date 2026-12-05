@@ -26,6 +26,16 @@ function ledgerReported(logs, programId, code, name) {
   return false;
 }
 
+export async function instructionAmount(program, address) {
+  const account = await program.account.payInstruction.getAccountInfo(address);
+  if (!account?.owner.equals(program.programId)) return null;
+  try {
+    return program.coder.accounts.decode("payInstruction", account.data).amount.toString();
+  } catch {
+    return null;
+  }
+}
+
 export async function eventsFor(tx, pairKey, pair, known, program, idl) {
   const message = tx.transaction.message;
   const table = roles(pair);
@@ -75,9 +85,8 @@ export async function eventsFor(tx, pairKey, pair, known, program, idl) {
       registered: recipient ? pair.payees.some(p => String(p) === recipient) : null, request: d.requestNo?.slice(0,64), note: typeof d.number === "string" ? d.number.slice(0,64) : undefined };
     if (name === "propose_payee") Object.assign(e, { proposed: String(d.account), remove: d.remove });
     if (name === "propose_rotation") Object.assign(e, { proposed: String(d.newKey), debtorSide: keys.authority === String(pair.debtor), role: Object.keys(d.role)[0] });
-    if (keys.instruction && ["pay","approve_instruction"].includes(name)) {
-      const instruction = keys.instruction === "undefined" ? null : await program.account.payInstruction.fetchNullable(keys.instruction);
-      e.amount = instruction?.amount.toString() ?? null;
+    if (keys.instruction && keys.instruction !== "undefined" && ["pay","approve_instruction"].includes(name)) {
+      e.amount = await instructionAmount(program, keys.instruction);
     }
     if (name === "create_instruction" && !error) {
       const [v,s] = await Promise.all([program.account.version.fetch(keys.version), program.account.settlement.fetch(keys.settlement)]);
