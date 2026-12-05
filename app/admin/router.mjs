@@ -4,6 +4,8 @@ import { alerts } from "../../watcher/alerts.mjs";
 
 const base = new URL("./", import.meta.url);
 const routes = new Map([
+  ["/", ["read-only.html", "text/html; charset=utf-8"]],
+  ["/admin/read-only.js", ["dist/read-only.js", "text/javascript; charset=utf-8"]],
   ["/admin", ["index.html", "text/html; charset=utf-8"]],
   ["/admin/settlements", ["index.html", "text/html; charset=utf-8"]],
   ["/admin/security", ["index.html", "text/html; charset=utf-8"]],
