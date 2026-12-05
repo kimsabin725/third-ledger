@@ -17,7 +17,7 @@ export async function alerts(genesis, pair) {
       let row;
       try { row = JSON.parse(line); } catch { continue; }
       if (row.pair === pair && (row.rules?.length || row.result || row.error)) result.push({
-        time: row.loggedAt, rules: row.rules, action: row.action, model: row.answer?.model, result: row.result ?? row.error ?? row.answer?.reason, signature: row.signature ?? row.trigger ?? row.event?.signature
+        time: row.loggedAt, rules: row.rules, action: row.action, result: row.result ?? row.error ?? row.answer?.reason, signature: row.signature ?? row.trigger ?? row.event?.signature
       });
     }
     return result.slice(-30).reverse();

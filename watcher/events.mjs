@@ -6,6 +6,26 @@ export function roles(pair) {
   return Object.fromEntries(Object.entries(keys).map(([role, key]) => [String(key), role]));
 }
 
+// Runtime frame boundaries distinguish the ledger's own Anchor error from a CPI error.
+function ledgerReported(logs, programId, code, name) {
+  let depth = 0;
+  let reported = false;
+  for (const line of logs ?? []) {
+    const invoke = /^Program (\w+) invoke \[(\d+)\]$/.exec(line);
+    if (invoke) {
+      depth = Number(invoke[2]);
+      if (depth === 1) reported = false;
+    } else if (/^Program \w+ (?:success$|failed:)/.test(line)) {
+      if (depth === 1 && line.startsWith(`Program ${programId} failed:`)) return reported;
+      depth--;
+    } else if (depth === 1 && line.startsWith("Program log: AnchorError") &&
+               line.includes(`Error Code: ${name}. Error Number: ${code}.`)) {
+      reported = true;
+    }
+  }
+  return false;
+}
+
 export async function eventsFor(tx, pairKey, pair, known, program, idl) {
   const message = tx.transaction.message;
   const table = roles(pair);
@@ -46,13 +66,17 @@ export async function eventsFor(tx, pairKey, pair, known, program, idl) {
     if (keys.pair !== pairKey) continue;
     const d = decoded.data;
     const error = failed ? (idl.errors.find(e => e.code === failure[1]?.Custom)?.name ?? "거절") : null;
+    const required = schema.accounts.filter(a => a.signer);
+    const currentSigners = required.length > 0 && required.every(a =>
+      signers.some(s => s.key === keys[a.name] && Object.hasOwn(table, s.key)));
+    const ledgerError = !!error && ledgerReported(tx.meta.logMessages, idl.address, failure[1]?.Custom, error);
     const recipient = keys.payee ?? keys.destination ?? d.payee?.toString();
-    const e = { ...base, index, name, error, amount: d.amount?.toString() ?? null, recipient: recipient ?? null,
+    const e = { ...base, index, name, error, currentSigners, ledgerError, amount: d.amount?.toString() ?? null, recipient: recipient ?? null,
       registered: recipient ? pair.payees.some(p => String(p) === recipient) : null, request: d.requestNo?.slice(0,64), note: typeof d.number === "string" ? d.number.slice(0,64) : undefined };
     if (name === "propose_payee") Object.assign(e, { proposed: String(d.account), remove: d.remove });
     if (name === "propose_rotation") Object.assign(e, { proposed: String(d.newKey), debtorSide: keys.authority === String(pair.debtor), role: Object.keys(d.role)[0] });
     if (keys.instruction && ["pay","approve_instruction"].includes(name)) {
-      const instruction = keys.instruction === "undefined" ? null : await program.account.payInstruction.fetchNullable(keys.instruction).catch(() => null);
+      const instruction = keys.instruction === "undefined" ? null : await program.account.payInstruction.fetchNullable(keys.instruction);
       e.amount = instruction?.amount.toString() ?? null;
     }
     if (name === "create_instruction" && !error) {

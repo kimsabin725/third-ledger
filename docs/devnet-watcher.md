@@ -6,7 +6,7 @@
 
 ## 송금 키 교체 제안과 감시자 판단
 
-로컬 거래 쌍에서 채무자가 송금 키 교체를 제안했다. 감시자가 R4를 감지하고 `openai/gpt-6-luna`가 `none`을 반환했다. 관리자 알림의 거래 서명이 제안 서명과 일치했다.
+로컬 거래 쌍에서 채무자가 송금 키 교체를 제안했다. 감시자가 R4를 감지하고 당시 설정한 주모델이 `none`을 반환했다. 관리자 알림의 거래 서명이 제안 서명과 일치했다.
 
 devnet에서도 같은 순서를 실행했다. 2026년 12월 4일 19시 40분(한국 시각)에 감시자 알림을 확인했다. 같은 모델이 `none`을 반환했다. 보관업자가 제안을 취소한 뒤 대기 중인 교체가 없고 기존 송금 키가 유지된 것을 확인했다. [교체 제안](https://explorer.solana.com/tx/44NZR7gskPRCGyfSHDYYUbqBRemynxP3KfJu4w9RTyG5DYPb5ujajesvt1G4p9RGXJh8scaPWLf2XAi5izXh6VBE?cluster=devnet) · [제안 취소](https://explorer.solana.com/tx/wCUsdw6jX9NYKmgKGdD9P4FHjhb5Df4yxnSgRBGdZPSk8hXqRKjkKvwVNEcU5H1EsCaz42Y9fMDYiKEqakqyF1v?cluster=devnet)
 
