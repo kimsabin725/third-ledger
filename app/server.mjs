@@ -1,8 +1,11 @@
+import { verdict } from "./verdict.mjs";
+import { displayAmount as fmt, formatUsdc } from "./usdc.mjs";
+import { serveAdmin } from "./admin/router.mjs";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { getAccount } from "@solana/spl-token";
-import { program, conn, ROOT, PID, UNIT, PublicKey, fmt, chainTime, balance, settlementPda, versionPda } from "../scripts/lib.mjs";
+import { readProgram as program, conn, ROOT, RPC, PID, PublicKey, chainTime, balance, settlementPda, versionPda } from "../scripts/read-client.mjs";
 
 const PORT = Number(process.env.PORT ?? 5173);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -17,57 +20,11 @@ function latestPair() {
   return f ? JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")).pair : null;
 }
 
-const SUSPECT_WINDOW = 7 * 24 * 3600;
-
-function suspect(p, at, from, to) {
-  const t = Number(at);
-  const open = p.pausedAt.toNumber() !== 0 && t >= p.pausedAt.toNumber() - SUSPECT_WINDOW && t <= p.pausedAt.toNumber();
-  return open || (Number(to) !== 0 && t >= Number(from) && t <= Number(to));
-}
-
-function verdict(i, s, versions, now, p, paidOn, payeeState) {
-  const no = (text, code) => [`거절: ${text} (${code})`, "bad"];
-  if (!i.executed && !i.cancelled && payeeState === "missing") return no("수취 토큰 계정이 없음", "AccountNotInitialized");
-  if (!i.executed && !i.cancelled && payeeState === "wrong-mint") return no("수취 토큰 계정의 mint가 다름", "ConstraintTokenMint");
-  if (p.pausedAt.toNumber() !== 0 && now < p.pauseUntil.toNumber()) return no("정지 중", "Paused");
-  if (i.cancelled) return ["취소됨 (InstructionCancelled)", "off"];
-  if (!i.approved) return ["미승인 (InstructionNotApproved)", "off"];
-  if (i.executed) return ["집행됨", "done"];
-  const v = versions[i.version - 1];
-  if (i.version !== s.currentVersion || !v || statusName(v.status) !== "active") {
-    return no(`지시가 v${i.version}에 묶여 있음, 현재 유효한 명세는 v${s.currentVersion}`, "InstructionVersionClosed");
-  }
-  if (now < v.payableAt.toNumber()) return no("지급 가능일 전", "BeforePayableDate");
-  if (suspect(p, v.debtorSignedAt, p.debtorSuspectFrom, p.debtorSuspectTo) || suspect(p, v.creditorSignedAt, p.creditorSuspectFrom, p.creditorSuspectTo)) {
-    return no("의심 기간에 서명된 명세, 새 키로 재서명 필요", "SuspectStatementNeedsResign");
-  }
-  if (!p.payees.some((k) => k.equals(v.payee))) return no("수취 계정이 등록 목록에 없음", "PayeeNotRegistered");
-  const payable = BigInt(v.approvedTotal) - BigInt(s.paidTotal) - BigInt(v.heldTotal);
-  if (BigInt(i.amount) > payable) return no(`오늘 가능 ${fmt(payable > 0n ? payable : 0n)}을 넘음`, "ExceedsPayable");
-  let sum = 0n;
-  const seen = new Set();
-  for (const al of i.allocs) {
-    const key = al.note.toBase58();
-    if (seen.has(key)) return no("같은 항목이 두 번 배분됨", "DuplicateLine");
-    seen.add(key);
-    const line = v.lines.find((l) => l.note.equals(al.note));
-    if (!line) return no("배분 항목이 현재 명세에 없음", "NoteNotInStatement");
-    const limit = BigInt(line.approved) - BigInt(line.held) - (paidOn.get(key) ?? 0n);
-    if (BigInt(al.amount) > (limit > 0n ? limit : 0n)) return no("항목별 배분 한도를 넘음", "ExceedsNoteLimit");
-    sum += BigInt(al.amount);
-  }
-  if (sum !== BigInt(i.amount)) return no("배분 합계가 지시 금액과 다름", "AllocationSumMismatch");
-  const free = BigInt(p.identified) - BigInt(p.collectedOutstanding);
-  if (BigInt(i.amount) > free) return no("금고의 명세 지급용 잔액 부족", "InsufficientIdentifiedFunds");
-  if (payeeState === "frozen") return no("수취 토큰 계정이 동결됨", "AccountFrozen");
-  return ["지급 가능", "ok"];
-}
-
 async function settlementView(pairKey, p, period, now) {
   const sKey = settlementPda(pairKey, period);
   const s = await program.account.settlement.fetchNullable(sKey);
   if (!s) return `<section><h2>${period}</h2><p class="muted">정산 건 없음</p></section>`;
-  if (s.currentVersion === 0) return `<section><h2>${period}</h2><p class="muted">아직 양사가 서명한 명세가 없다. 오늘 가능 0</p></section>`;
+  if (s.currentVersion === 0) return `<section><h2>${period}</h2><p class="muted">아직 양사가 서명한 명세가 없다. 오늘 가능 ${fmt(0n)}</p></section>`;
   const versions = [];
   for (let n = 1; ; n++) {
     const v = await program.account.version.fetchNullable(versionPda(sKey, n));
@@ -97,23 +54,23 @@ async function settlementView(pairKey, p, period, now) {
   const lineRows = v.lines.map((l, i) => {
     const paid = paidOn.get(l.note.toBase58()) ?? 0n;
     const left = BigInt(l.approved) - BigInt(l.held) - paid;
-    return `<tr><td>${esc(notes[i].number)}</td><td class="n">${fmt(l.approved)}</td><td class="n">${fmt(l.held)}</td><td class="n">${fmt(paid)}</td><td class="n">${fmt(left > 0n ? left : 0n)}</td></tr>`;
+    return `<tr><td>${esc(notes[i].number)}</td><td class="n">${formatUsdc(l.approved)}</td><td class="n">${formatUsdc(l.held)}</td><td class="n">${formatUsdc(paid)}</td><td class="n">${formatUsdc(left > 0n ? left : 0n)}</td></tr>`;
   }).join("");
-  const verRows = versions.map((x) => `<tr class="${statusName(x.status)}"><td>v${x.number}</td><td>${statusName(x.status) === "active" ? "유효" : statusName(x.status) === "closed" ? "집행 종료" : "서명 대기"}</td><td class="n">${fmt(x.approvedTotal)}</td><td>${when(x.debtorSignedAt)}</td><td>${when(x.creditorSignedAt)}</td></tr>`).join("");
+  const verRows = versions.map((x) => `<tr class="${statusName(x.status)}"><td>v${x.number}</td><td>${statusName(x.status) === "active" ? "유효" : statusName(x.status) === "closed" ? "집행 종료" : "서명 대기"}</td><td class="n">${formatUsdc(x.approvedTotal)}</td><td>${when(x.debtorSignedAt)}</td><td>${when(x.creditorSignedAt)}</td></tr>`).join("");
   const insRows = instrs.map((i) => {
     const [t, c] = verdict(i, s, versions, now, p, paidOn, payeeState);
-    return `<tr><td>${esc(i.requestNo)}</td><td class="n">${fmt(i.amount)}</td><td>v${i.version}</td><td class="${c}">${esc(t)}</td></tr>`;
+    return `<tr><td>${esc(i.requestNo)}</td><td class="n">${formatUsdc(i.amount)}</td><td>v${i.version}</td><td class="${c}">${esc(t)}</td></tr>`;
   }).join("");
   return `<section>
   <h2>${period} 정산 건 · 현재 v${s.currentVersion}</h2>
   <div class="tiles">${tiles}</div>
   <p class="muted">지급 가능일 ${when(v.payableAt)} · 수취 계정 ${short(v.payee)} · 지급 수단 USDC</p>
-  <h3>화물별 (debit note)</h3>
+  <h3>화물별 (USDC)</h3>
   <table><tr><th>번호</th><th class="n">현재 승인</th><th class="n">보류</th><th class="n">입금 누계</th><th class="n">남은 금액</th></tr>${lineRows}</table>
   <h3>명세 버전</h3>
-  <table><tr><th>버전</th><th>상태</th><th class="n">승인</th><th>채무자 서명</th><th>채권자 서명</th></tr>${verRows}</table>
+  <table><tr><th>버전</th><th>상태</th><th class="n">승인 (USDC)</th><th>채무자 서명</th><th>채권자 서명</th></tr>${verRows}</table>
   <h3>지급 지시 (지금 누르면)</h3>
-  <table><tr><th>송금 요청</th><th class="n">금액</th><th>묶인 버전</th><th>결과</th></tr>${insRows || `<tr><td colspan="4" class="muted">없음</td></tr>`}</table>
+  <table><tr><th>송금 요청</th><th class="n">금액 (USDC)</th><th>묶인 버전</th><th>결과</th></tr>${insRows || `<tr><td colspan="4" class="muted">없음</td></tr>`}</table>
 </section>`;
 }
 
@@ -139,7 +96,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 .banner{padding:8px 12px;border-radius:8px;border:1px solid var(--bad);color:var(--bad);margin:12px 0}
 </style></head><body>
 <h1>세 번째 장부 · 읽기 전용</h1>
-<p class="muted">거래 쌍 ${short(pairKey)} · 프로그램 ${short(PID)} · 체인 시각 ${when(now)} · 금액 단위 ${Number(UNIT) / 1e6} USDC</p>
+<p class="muted">거래 쌍 ${short(pairKey)} · 프로그램 ${short(PID)} · 체인 시각 ${when(now)}</p>
 ${paused ? `<div class="banner">긴급 정지 중 · ${when(p.pauseUntil)}까지</div>` : ""}
 <div class="tiles"><div class="tile"><div class="k">지급 금고 잔액</div><div class="v">${fmt(vaultBal)}</div></div>
 <div class="tile"><div class="k">장부 잔액 (명령으로 들어온 돈)</div><div class="v">${fmt(p.identified)}</div></div>
@@ -149,15 +106,21 @@ ${sections.join("\n")}
 }
 
 http.createServer(async (req, res) => {
-  const u = new URL(req.url, "http://localhost");
+  if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host ?? "")) { res.writeHead(403).end(); return; }
+  let u;
+  try { u = new URL(req.url, "http://localhost"); }
+  catch { res.writeHead(400).end(); return; }
+  res.setHeader("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' " + new URL(RPC).origin + "; frame-ancestors 'self'; object-src 'none'");
+  res.setHeader("X-Content-Type-Options","nosniff");
+  if (serveAdmin(req, res, u)) return;
   if (u.pathname !== "/") { res.writeHead(404).end(); return; }
-  const pair = u.searchParams.get("pair") ?? latestPair();
   const periods = (u.searchParams.get("period") ?? "202611").split(",").map(Number);
   try {
+    const pair = u.searchParams.get("pair") ?? latestPair();
     if (!pair) throw new Error("?pair=<거래 쌍 주소> 가 필요하다");
     const html = await page(pair, periods);
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(html);
   } catch (e) {
     res.writeHead(500, { "content-type": "text/plain; charset=utf-8" }).end(String(e?.message ?? e));
   }
-}).listen(PORT, () => console.log(`읽기 전용 화면: http://localhost:${PORT}/`));
+}).listen(PORT, "127.0.0.1", () => console.log(`읽기 전용 화면: http://localhost:${PORT}/`));

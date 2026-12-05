@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{title}} · Third Ledger</title><link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body data-console="{{view}}">
+<a class="skip" href="#overview">본문으로 이동</a>
+<aside class="sidebar">
+  <a class="brand" href="#overview"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Third Ledger</a>
+  <p class="nav-caption">콘솔 전환</p>
+  <div class="switcher"><a id="settlementLink" href="/admin/settlements">정산 콘솔</a><a id="securityLink" href="/admin/security">보안 콘솔</a></div>
+  <nav aria-label="주 메뉴">
+    <a href="#overview" aria-current="location"><span aria-hidden="true">◫</span>개요</a>
+    <a href="#ledger-section" data-view="settlements"><span aria-hidden="true">▤</span>기간별 정산</a>
+    <a href="#monitor" data-view="security"><span aria-hidden="true">◎</span>감시자 알림</a>
+    <a href="#security" data-view="security"><span aria-hidden="true">◇</span>역할과 권한</a>
+    <a href="#operations"><span aria-hidden="true">✎</span>거래 서명</a>
+  </nav>
+</aside>
+<main>
+  <header class="bar"><span>워크스페이스 <b>/</b> {{title}}</span><span class="network" id="network">네트워크 확인 중</span></header>
+  <fieldset id="fields"><legend class="sr-only">관리자 콘솔</legend>
+  <section id="overview">
+    <div class="heading"><h1>{{title}}</h1><button id="connect" class="outline">지갑 연결</button></div>
+    <div class="lookup"><label for="pair">거래 쌍</label><input id="pair" autocomplete="off" spellcheck="false" placeholder="거래 쌍 주소 입력"><button id="load">상태 조회</button></div>
+    <p id="status" role="status"></p>
+    <div class="metrics" data-view="settlements">
+      <article class="metric primary"><span>누적 지급액</span><strong><b id="paidMetric">—</b> <small>USDC</small></strong><em>전체 정산 건의 기지급 합계</em></article>
+      <article class="metric"><span>금고 잔액</span><strong><b id="vaultMetric">—</b> <small>USDC</small></strong><em>지급 금고의 토큰 잔액</em></article>
+      <article class="metric"><span>정산 기간</span><strong id="periodMetric">—</strong><em id="periodRange">거래 쌍을 조회하세요</em></article>
+    </div>
+    <div class="metrics" data-view="security">
+      <article class="metric primary"><span>거래 쌍 상태</span><strong id="pauseMetric">—</strong><em id="pauseTime">거래 쌍을 조회하세요</em></article>
+      <article class="metric"><span>변경 대기</span><strong id="changeMetric">—</strong><em>수취 계정 및 역할 키</em></article>
+      <article class="metric"><span>최근 감시자 알림</span><strong id="securityAlertCount">—</strong><em>최근 기록 최대 30건</em></article>
+    </div>
+  </section>
+  <section class="card" id="ledger-section" data-view="settlements">
+    <div class="section-head"><h2>기간별 정산</h2><span>단위 USDC</span></div>
+    <div class="table-wrap"><table><thead><tr><th>정산 기간</th><th>명세</th><th class="amount">승인액</th><th class="amount">기지급액</th><th class="amount">보류액</th><th>장부</th></tr></thead><tbody id="summaryRows"><tr><td colspan="6">거래 쌍을 조회하세요.</td></tr></tbody></table></div>
+    <details class="drill"><summary>정산 건과 지급 지시 판정</summary><label>정산 기간 <select id="period"></select></label><iframe hidden sandbox id="settlements" title="정산 건과 지급 지시"></iframe><a id="ledger" target="_blank" rel="noopener">읽기 전용 화면 열기 ↗</a></details>
+  </section>
+  <section class="card" data-view="settlements"><details><summary>금고 잔액 구성</summary><pre id="vaultBreakdown"></pre></details></section>
+  <section class="card" id="monitor" data-view="security"><div class="section-head"><h2>감시자 사건 기록</h2><span class="counter" id="alertCount">—</span></div><div id="alerts" class="alerts">거래 쌍을 조회하세요.</div></section>
+  <section class="card" id="security" data-view="security"><div class="section-head"><h2>정지 및 변경 내역</h2></div><pre id="state">거래 쌍을 조회하세요.</pre><details><summary>역할별 권한 키</summary><div class="table-wrap"><table><thead><tr><th>주체</th><th>역할</th><th>공개 키</th></tr></thead><tbody id="roleRows"></tbody></table></div></details></section>
+  <section class="card" id="operations"><div class="section-head"><div><h2>거래 서명</h2></div></div>
+    <details><summary>명령 선택 및 서명 준비</summary>
+      <div class="form-grid"><label>명령<select id="operation"></select></label><label hidden id="keyLabel">개발용 키 파일<input type="file" accept=".json" id="keyFile"></label>
+      <label class="wide" hidden id="formLabel">IDL 계정과 인자 (금액은 최소 단위)<textarea id="form" rows="14"></textarea></label>
+      <label data-view="settlements">미식별 입금 기록<select id="record"></select></label><label data-view="settlements">반환에 서명할 채권자<select id="creditor"></select></label>
+      <label class="wide" data-view="settlements">원거래 서명<input id="receipt" autocomplete="off"></label><label class="wide">첫 서명자가 내보낸 거래 (base64)<textarea id="wire" rows="3"></textarea></label>
+      </div><button id="review">원거래 대조 및 시뮬레이션</button></details>
+  </section></fieldset>
+  <div class="approval"><pre id="details" aria-live="polite"></pre><button disabled id="sign">확인한 거래에 서명</button></div>
+  <footer>콘솔은 편의 도구다. 권한은 프로그램이 판단한다.</footer>
+</main><script type="module" src="/admin/main.js"></script></body></html>

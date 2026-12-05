@@ -1,0 +1,10 @@
+{
+  "windowSeconds": 600,
+  "rejections": 3,
+  "largePercent": 80,
+  "businessStartHour": 9,
+  "businessEndHour": 18,
+  "timeZone": "Asia/Seoul",
+  "pollMs": 2000,
+  "timeoutMs": 10000
+}

@@ -1,38 +1,19 @@
-import * as anchor from "@anchor-lang/core";
-import { Connection, Keypair, PublicKey, SystemProgram, Transaction, LAMPORTS_PER_SOL, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
+import anchor from "@anchor-lang/core";
+import { Keypair, PublicKey, SystemProgram, Transaction, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import {
   TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync, createAssociatedTokenAccountIdempotentInstruction,
-  createMintToInstruction, createInitializeMint2Instruction, MINT_SIZE, getAccount,
+  createMintToInstruction, createInitializeMint2Instruction, MINT_SIZE,
 } from "@solana/spl-token";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const RPC = process.env.RPC_URL ?? "http://127.0.0.1:8899";
-export const LOCAL = /127\.0\.0\.1|localhost/.test(RPC);
-export const KEYS = path.join(ROOT, ".keys", LOCAL ? "local" : "devnet");
-export const UNIT = BigInt(process.env.UNIT ?? (LOCAL ? "1000000" : "1000"));
-const IDL_FILE = process.env.IDL ?? (LOCAL ? "target/idl/third_ledger.json" : "idl/third_ledger-devnet.json");
-export const idl = JSON.parse(fs.readFileSync(path.join(ROOT, IDL_FILE), "utf8"));
+import { ROOT, RPC, LOCAL, UNIT, idl, PID, conn, fmt, chainTime, balance, config, pairPda, vaultPda, notePda, hashPda, settlementPda, versionPda, instrPda } from "./read-client.mjs";
+export { ROOT, RPC, LOCAL, UNIT, idl, PID, conn, fmt, chainTime, balance, config, pairPda, vaultPda, notePda, hashPda, settlementPda, versionPda, instrPda };
+export const KEYS = LOCAL && process.env.LOCAL_RUN_DIR ? path.resolve(process.env.LOCAL_RUN_DIR) : path.join(ROOT, ".keys", LOCAL ? "local" : "devnet");
 export const hasAccount = (ix, name) => idl.instructions.find((i) => i.name === ix)?.accounts.some((a) => a.name === name) ?? false;
-export const PID = new PublicKey(idl.address);
-async function patientFetch(url, init) {
-  for (let i = 0; ; i++) {
-    const res = await fetch(url, init);
-    if (res.status !== 429 || i >= 30) return res;
-    await new Promise((r) => setTimeout(r, Math.min(1_000 * (i + 1), 8_000)));
-  }
-}
-export const conn = new Connection(RPC, { commitment: "confirmed", fetch: patientFetch, disableRetryOnRateLimit: true });
 export const bn = (v) => new anchor.BN(v.toString());
 export const usdc = (n) => bn(BigInt(n) * UNIT);
-export const fmt = (v) => (BigInt(v.toString()) / UNIT).toLocaleString("en-US");
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export async function chainTime() {
-  const a = await conn.getAccountInfo(SYSVAR_CLOCK_PUBKEY, "confirmed");
-  return Number(a.data.readBigInt64LE(32));
-}
 export async function waitUntil(t) {
   while ((await chainTime()) < t) await sleep(2_000);
 }
@@ -49,22 +30,11 @@ const deployerFile = process.env.DEPLOYER ?? path.join(ROOT, ".keys", "devnet-de
 export const deployer = fs.existsSync(deployerFile) ? Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(deployerFile, "utf8")))) : Keypair.generate();
 export const program = new anchor.Program(idl, new anchor.AnchorProvider(conn, new anchor.Wallet(deployer), { commitment: "confirmed" }));
 
-const pda = (...seeds) => PublicKey.findProgramAddressSync(seeds, PID)[0];
-const u16 = (n) => { const b = Buffer.alloc(2); b.writeUInt16LE(n); return b; };
-const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
-export const config = pda(Buffer.from("config"));
-export const pairPda = (d, c, m) => pda(Buffer.from("pair"), d.toBuffer(), c.toBuffer(), m.toBuffer());
-export const vaultPda = (p) => pda(Buffer.from("vault"), p.toBuffer());
-export const notePda = (p, no) => pda(Buffer.from("note"), p.toBuffer(), Buffer.from(no));
-export const hashPda = (p, h) => pda(Buffer.from("hash"), p.toBuffer(), Buffer.from(h));
-export const settlementPda = (p, period) => pda(Buffer.from("settlement"), p.toBuffer(), u32(period));
-export const versionPda = (s, n) => pda(Buffer.from("version"), s.toBuffer(), u16(n));
-export const instrPda = (s, req) => pda(Buffer.from("instruction"), s.toBuffer(), Buffer.from(req));
 export const ata = (owner, mint) => getAssociatedTokenAddressSync(mint, owner, true);
 export const sha = async (s) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", Buffer.from(s))));
 
 export const log = [];
-const RUN = path.join(ROOT, ".keys", "runs");
+const RUN = LOCAL && process.env.LOCAL_RUN_DIR ? path.join(KEYS, "runs") : path.join(ROOT, ".keys", "runs");
 fs.mkdirSync(RUN, { recursive: true });
 
 export function errorCode(e) {
@@ -136,9 +106,6 @@ export async function fund(pubkeys, sol = 0.05) {
   if (ixs.length) await send("역할 키 수수료 충전", ixs, [deployer]);
 }
 
-export async function balance(acct) {
-  try { return (await getAccount(conn, acct)).amount; } catch { return 0n; }
-}
 
 export async function ensureMint() {
   const f = path.join(KEYS, "mint.json");

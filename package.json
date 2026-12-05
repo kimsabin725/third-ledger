@@ -6,12 +6,18 @@
   "scripts": {
     "test": "cargo test",
     "scene1": "node scripts/scene1.mjs",
-    "scene2": "node scripts/scene2.mjs"
+    "scene2": "node scripts/scene2.mjs",
+    "admin:build": "esbuild app/admin/main.js --bundle --format=esm --define:process.env.ANCHOR_BROWSER=true --inject:app/admin/buffer.mjs --outfile=app/admin/dist/main.js"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.2",
     "@solana/spl-token": "0.4.15",
     "@solana/web3.js": "1.99.0",
-    "@sqds/multisig": "^2.1.4"
+    "@sqds/multisig": "^2.1.4",
+    "bn.js": "5.2.5",
+    "buffer": "6.0.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
   }
 }

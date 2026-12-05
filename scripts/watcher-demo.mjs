@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { checkLocalFixture } from "./local-fixture.mjs";
+await checkLocalFixture();
+
+const { setupPair } = await import("./pair.mjs");
+const { usdc, send, conn, program, chainTime, TOKEN_PROGRAM_ID, versionPda, instrPda } = await import("./lib.mjs");
+const { watch } = await import("../watcher/run.mjs");
+const { judge, configuredModels } = await import("../watcher/judge.mjs");
+const { runScene1 } = await import("./scene1.mjs");
+const scene = await setupPair("장면 1");
+await runScene1(scene);
+await watch({ pairs:[String(scene.pair)], key:scene.k.custodian, once:true, decide:async()=>({action:"none", reason:"목 모드", model:"mock"}) });
+assert.equal(Number((await program.account.pair.fetch(scene.pair)).pausedAt),0);
+console.log("장면 1 전체 정지 0");
+const { k, pair, mint, vault, m, bUsdc, settlement, note, propose, sign, create, approve, pay, NOV } = await setupPair("감시자 로컬 검증", 100);
+const signer = k.custodian;
+const triggerModel = process.argv.includes("--live");
+if (triggerModel && (!process.env.OPENROUTER_API_KEY || !configuredModels().length)) throw new Error("실제 모델 모드는 API 키와 모델 설정이 필요하다.");
+const calls = [];
+const decide = async (e, opts) => {
+  const answer = triggerModel ? await judge(e,opts) : { action:"none", reason:"목 모드", model:"mock" };
+  calls.push(answer.model);
+  return answer;
+};
+const poll = () => watch({ pairs:[String(pair)], key:signer, once:true, decide, apiKey:triggerModel ? process.env.OPENROUTER_API_KEY : undefined, models:configuredModels() });
+const lines = [[note.운임,100]];
+await propose(k.aSigner1,1,lines,await chainTime());
+await sign(k.bSigner,1);
+await send("금고 입금",await m.deposit(usdc(100)).accountsPartial({debtor:k.B.publicKey,pair,mint,from:bUsdc,vault,tokenProgram:TOKEN_PROGRAM_ID}).instruction(),[k.B]);
+await create("정상",1,[[note.운임,1]]);
+await approve("정상"); await pay("정상");
+await poll();
+assert.equal(Number((await program.account.pair.fetch(pair)).pausedAt),0);
+console.log("정상 지급 뒤 정지 0");
+await create("수취 대조",1,[[note.운임,1]]);
+await approve("수취 대조");
+const makePay = destination => m.pay().accountsPartial({payer:k.payer.publicKey,pair,settlement,version:versionPda(settlement,1),instruction:instrPda(settlement,"수취 대조"),mint,vault,payee:destination,tokenProgram:TOKEN_PROGRAM_ID}).instruction();
+const rejected = await send("수취 계정 오선택",await makePay(bUsdc),[k.payer],{expectFail:true});
+assert.equal(rejected.code,"PayeeMismatch");
+const start=performance.now();
+for (let n=0;n<10;n++) {
+  await poll();
+  if (Number((await program.account.pair.fetch(pair)).pausedAt)) break;
+  await new Promise(r=>setTimeout(r,500));
+}
+assert.ok((await program.account.pair.fetch(pair)).pausedBy.equals(signer.publicKey));
+console.log("거절 확인 뒤 정지 확인까지", Math.round(performance.now()-start), "ms");
+assert.equal((await pay("수취 대조",{expectFail:true})).code,"Paused");
+console.log("정지 뒤 지급 Paused");
+const { Keypair } = await import("@solana/web3.js");
+await send("키 교체 제안",await m.proposeRotation({payer:{}},Keypair.generate().publicKey).accountsPartial({authority:k.B.publicKey,pair}).instruction(),[k.B]);
+await poll();
+assert.ok(calls.some(Boolean));
+console.log("모델 판단",calls);
