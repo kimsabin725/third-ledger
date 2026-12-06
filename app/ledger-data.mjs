@@ -50,7 +50,12 @@ export async function readLedger(address) {
 // Only immutable finalized transactions are cached. A missing RPC response is retried.
 const receipts = new Map();
 async function transaction(signature) {
-  if (receipts.has(signature)) return receipts.get(signature);
+  if (receipts.has(signature)) {
+    const tx = receipts.get(signature);
+    receipts.delete(signature);
+    receipts.set(signature,tx);
+    return tx;
+  }
   const tx = await conn.getParsedTransaction(signature,{commitment:"finalized",maxSupportedTransactionVersion:0});
   if (tx?.meta) {
     if (receipts.size >= 256) receipts.delete(receipts.keys().next().value);
@@ -59,9 +64,10 @@ async function transaction(signature) {
   return tx;
 }
 
-function ledgerIx(ix, decode) {
-  if (String(ix.programId)!==String(PID) || !ix.data) return null;
-  const decoded = decode(ix.data);
+function ledgerIx(ix) {
+  let decoded;
+  try { decoded = ix.data && program.coder.instruction.decode(ix.data,"base58"); }
+  catch { return null; }
   if (!decoded) return null;
   const name = decoded.name.replace(/[A-Z]/g,c=>"_"+c.toLowerCase());
   const schema = idl.instructions.find(row=>row.name===name);
@@ -75,47 +81,59 @@ const summaries = new Map();
 export async function readPayments(address,period) {
   const key = new PublicKey(address), settlement = settlementPda(key,period);
   const [p, snapshot] = await Promise.all([
-    program.account.pair.fetch(key),
+    program.account.pair.fetch(key,"finalized"),
     program.account.settlement.fetchNullableAndContext(settlement,"finalized")
   ]);
   const finalizedPaid = snapshot.data ? String(snapshot.data.paidTotal) : null;
-  if (!snapshot.data) return {out:null, finalizedPaid, complete:false, history:[], failures:[]};
+  if (!snapshot.data) return {out:null, finalizedPaid, complete:false, history:[], historyPartial:true, failures:[]};
   const payer = String(p.debtorRoles.payer);
   const account = String(settlement);
   const cached = summaries.get(account);
   const query = {minContextSlot:snapshot.context.slot};
   if (cached && cached.payer===payer && cached.result.finalizedPaid===finalizedPaid) {
     const [latest] = await conn.getSignaturesForAddress(settlement,{...query,limit:1},"finalized");
-    if (latest && latest.signature===cached.head) return cached.result;
+    if (latest && latest.slot<=snapshot.context.slot && latest.signature===cached.head) return cached.result;
   }
-  let head;
+  let head, headSlot;
+  let reusable = cached?.payer===payer;
+  let priorEvents=[];
   let out=0n, opened=false, complete=true, before;
   const failures=[];
   const batches=[];
   let historyKnown=true;
-  const decode = bytes => {
-    try { return program.coder.instruction.decode(bytes,"base58"); }
-    catch {
-      complete=false;
-      return null;
-    }
-  };
   do {
     const page=await conn.getSignaturesForAddress(settlement,{...query,before,limit:100},"finalized");
     for (const entry of page) {
       if (entry.slot>snapshot.context.slot) continue;
       head ??= entry.signature;
+      headSlot ??= entry.slot;
+      if (reusable && entry.signature===cached.head) {
+        out+=BigInt(cached.result.out);
+        for (const failure of cached.result.failures) failures.push(failure);
+        priorEvents=cached.events;
+        opened=true;
+        break;
+      }
+      // Replay the boundary slot in full if it contains additional signatures.
+      if (reusable && entry.slot<=cached.headSlot) reusable=false;
       const tx=await transaction(entry.signature);
       if (!tx?.meta) { complete=false; continue; }
       const events=[];
       for (const [index,top] of tx.transaction.message.instructions.entries()) {
-        if (!tx.meta.innerInstructions && String(top.programId)!==String(PID) &&
+        if (!tx.meta.err && !tx.meta.innerInstructions && String(top.programId)!==String(PID) &&
             top.accounts?.some(key=>String(key)===String(settlement))) historyKnown=false;
+        if (tx.meta.err && tx.meta.err.InstructionError?.[0]!==index) continue;
         const inner=tx.meta.innerInstructions?.find(group=>group.index===index)?.instructions ?? [];
-        const group=[top,...inner];
+        // Rejected attempts are attributable only to the failed top-level pay.
+        const group=tx.meta.err ? [top] : [top,...inner];
         for (const [j,ix] of group.entries()) {
-          const op=ledgerIx(ix,decode);
-          if (!op || op.accounts.settlement!==String(settlement) || op.accounts.pair!==address) continue;
+          if (String(ix.programId)!==String(PID)) continue;
+          const op=ledgerIx(ix);
+          if (!op) {
+            if (!tx.meta.err) complete=false;
+            continue;
+          }
+          if (op.accounts.settlement!==String(settlement) || op.accounts.pair!==address) continue;
           if (!tx.meta.err && ["open_settlement","propose_statement","sign_statement","resign_statement","hold","pay"].includes(op.name)) {
             // The timeline currently reconstructs direct ledger calls only.
             if (j!==0) historyKnown=false;
@@ -130,11 +148,9 @@ export async function readPayments(address,period) {
               account=>account.signer && String(account.pubkey)===payer
             )) continue;
             const fail=tx.meta.err.InstructionError;
-            if (fail?.[0]===index && j===0) {
-              const code=idl.errors.find(e=>e.code===fail[1]?.Custom);
-              failures.push({time:tx.blockTime,signature:entry.signature,reason:code?.msg ?? "지급 명령 실행 실패",code:code?.name ?? "InstructionError"});
-              events.push({kind:"rejected",code:code?.name ?? "InstructionError"});
-            } else if (fail?.[0]===index) complete=false;
+            const code=idl.errors.find(e=>e.code===fail[1]?.Custom);
+            failures.push({time:tx.blockTime,signature:entry.signature,reason:code?.msg ?? "지급 명령 실행 실패",code:code?.name ?? "InstructionError"});
+            events.push({kind:"rejected",code:code?.name ?? "InstructionError"});
             continue;
           }
           // Count the token transfer beneath this pay invocation only.
@@ -159,20 +175,21 @@ export async function readPayments(address,period) {
     if (page.length<100 || opened) break;
     before=page.at(-1).signature;
   } while(before);
-  let history=[], historyPartial=!historyKnown;
+  let history=[], historyPartial=!historyKnown || !complete || !opened;
   if (complete && opened && historyKnown) {
     const ordered=await orderEvents(batches,async slot=>{
       try { return (await conn.getBlockSignatures(slot,"finalized")).signatures; }
       catch { return []; }
     });
     historyPartial=ordered.partial;
-    history=payableHistory(ordered.events);
+    priorEvents=priorEvents.concat(ordered.events);
+    history=payableHistory(priorEvents);
   }
   const result = {out:complete && opened ? String(out) : null, finalizedPaid,
     complete:complete && opened, failures, history, historyPartial};
   if (result.complete && !historyPartial) {
     if (!summaries.has(account) && summaries.size>=32) summaries.delete(summaries.keys().next().value);
-    summaries.set(account,{payer,head,result});
+    summaries.set(account,{payer,head,headSlot,result,events:priorEvents});
   }
   return result;
 }

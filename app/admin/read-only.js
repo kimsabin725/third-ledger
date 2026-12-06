@@ -7,7 +7,9 @@ installCopy();
 
 pairInput.form.addEventListener("submit", event => {
   event.preventDefault();
-  params.set("pair",pairInput.value.trim());
+  const pair = pairInput.value.trim();
+  if (params.get("pair") !== pair) params.delete("period");
+  params.set("pair",pair);
   location.search = params.toString();
 });
 story.addEventListener("click", event => {

@@ -81,10 +81,10 @@ export function renderStory(data, selected, activity, suffix="") {
   }).join("")||empty(5,"등록된 화물이 없습니다."));
   const historyRows=(activity?.history ?? []).map(row=>'<tr><th scope="row">'+timeTag(row.time)+'</th><td>'+esc(row.label)+(row.rejected?'<small class="code">'+esc(row.code)+'</small>':'')+'</td>'+num(row.today)+'<td>'+signatureLink(row)+'</td></tr>').join("");
   const historyTable=table([["체인 시각"],["사건"],["직후 가능액 (USDC)",1],["거래 서명"]],historyRows || empty(4,!activity ? "거래 기록 조회 중" : activity.error ? "RPC 거래 기록 조회 실패" : "순서와 금액을 확인할 수 있는 사건이 없습니다."));
-  return '<div class="story-heading"><h2>'+periodName(s.period)+'</h2>'+badge(s.version?'유효 명세 v'+s.version:'양사 서명 대기')+'</div>'+metrics+summary
+  return '<div class="story-heading"><h2>'+periodName(s.period)+'</h2>'+badge(s.version?'유효 명세 v'+s.version:'양사 서명 대기')+(demo?badge('11월 시연 · 기획안의 1 = 0.001 USDC'):'')+'</div>'+metrics+summary
     +panel("기간별 정산",periods,"periods")+panel("지급 지시",commands,"instructions")
     +panel("명세 버전",timeline+'<p class="meta">지급 가능일 '+timeTag(s.due)+' · 수취 계정 '+(s.payee?addressTag(s.payee,data.cluster):'대기')+'</p>',"versions")
-    +panel("지급 가능액 이력",(activity?.historyPartial?'<p class="meta">일부 이력 미확인 · 순서와 금액이 확인된 사건만 표시합니다.</p>':'')+historyTable,"payment-history")
+    +panel("지급 가능액 이력",(activity?.historyPartial?'<p class="meta">일부 이력 미확인 · 순서와 금액이 확인된 사건만 표시합니다.</p>':'')+historyTable+'<p class="meta">거절 이력은 현재 송금 키가 서명한 지급 시도 기준입니다.</p>',"payment-history")
     +panel("화물별 입금 <small>USDC</small>",cargo,"cargo")
     +panel("금고 및 판정 근거",'<details class="vault-details"><summary>'+vaultSummary+'</summary><dl class="breakdown">'+breakdown.map(([k,v,desc])=>'<div><dt>'+k+'</dt><dd>'+money(v)+' USDC</dd><dd class="explanation">'+desc+'</dd></div>').join("")+'</dl><p>금고 '+addressTag(data.vault,data.cluster)+' · 조회 시각 '+timeTag(data.now)+'</p>'
     +(data.pauseUntil>data.now?'<p>정지 종료 '+timeTag(data.pauseUntil)+'</p>':'')+'</details>',"proof");

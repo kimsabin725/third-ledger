@@ -31,10 +31,16 @@ export async function serveAdmin(req, res, url) {
   } else {
     const [file, mime] = routes.get(url.pathname);
     try {
-      if (mime.startsWith("text/html")) await fs.access(new URL(file==="index.html" ? "dist/main.js" : "dist/read-only.js",base));
+      if (file==="index.html") await fs.access(new URL("dist/main.js",base));
       const bytes = await fs.readFile(new URL(file,base));
       let body = bytes;
-      if (file==="read-only.html") body = await readOnlyPage(bytes.toString("utf8"),url.searchParams);
+      if (file==="read-only.html") {
+        const hasBundle = await fs.access(new URL("dist/read-only.js",base)).then(() => true, error => {
+          if (error.code==="ENOENT") return false;
+          throw error;
+        });
+        body = await readOnlyPage(bytes.toString("utf8"),url.searchParams,hasBundle);
+      }
       if (file==="index.html") body = bytes.toString("utf8")
         .replaceAll("{{view}}",url.pathname==="/admin/security" ? "security" : "settlements")
         .replaceAll("{{title}}",url.pathname==="/admin/security" ? "보안 콘솔" : "정산 콘솔");

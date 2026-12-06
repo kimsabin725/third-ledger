@@ -27,6 +27,7 @@ test("3자 대조는 전체 최소 단위로 비교하고 미확인을 0과 구�
   assert.equal(reconciliation(null,"0","0"),"unknown");
 });
 test("확정 시점 차이와 같은 시점의 실제 금액 차이를 구분한다",()=>{
+  assert.equal(reconciliation("500","1400","1400","700"),"mismatch");
   assert.equal(reconciliation("0","700","700","0"),"pending");
   assert.equal(reconciliation(null,"0","0",null),"pending");
   assert.equal(reconciliation(null,"700","700","0"),"unknown");

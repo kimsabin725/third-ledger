@@ -196,7 +196,7 @@ async function allowedNetwork() {
   if (config.idl.address !== approvedProgram) throw new Error("프로그램 ID가 다릅니다.");
   const genesis = await conn.getGenesisHash();
   network = clusterFor(genesis, config.rpc);
-  el("network").textContent = network==="devnet" ? "devnet 시연 금액: 기획안의 1 = 0.001 USDC" : "Solana · "+network;
+  el("network").textContent = "Solana · "+network;
   if (!["local","devnet"].includes(network)) throw new Error("로컬 체인과 devnet에서 사용할 수 있습니다.");
 }
 

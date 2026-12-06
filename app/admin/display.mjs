@@ -17,6 +17,7 @@ export function resultBadge([text, kind]) {
 }
 export function reconciliation(vault, paid, notes, finalizedPaid = paid) {
   if (vault == null && finalizedPaid != null) return "unknown";
+  if (vault != null && finalizedPaid != null && BigInt(vault)!==BigInt(finalizedPaid)) return "mismatch";
   if (paid != null && notes != null && BigInt(paid) === BigInt(notes) &&
       (finalizedPaid === null || BigInt(paid) !== BigInt(finalizedPaid))) return "pending";
   if ([vault,paid,notes].some(v=>v == null)) return "unknown";
