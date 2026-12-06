@@ -8,7 +8,7 @@ http.createServer(async (req,res)=>{
   if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host ?? "")) {res.writeHead(403).end();return;}
   let url;
   try {url=new URL(req.url,"http://localhost");} catch {res.writeHead(400).end();return;}
-  if(serveAdmin(req,res,url))return;
+  if(await serveAdmin(req,res,url))return;
   if(!["/api/ledger","/api/payments"].includes(url.pathname)){res.writeHead(404).end();return;}
   if(req.method!=="GET"){res.writeHead(405).end();return;}
   const headers={"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"};

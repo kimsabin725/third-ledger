@@ -14,14 +14,14 @@ export async function orderEvents(batches, blockSignatures) {
     if (group.length > 1) {
       const signatures = await blockSignatures(slot);
       const index = new Map(signatures.map((sig,i) => [sig,i]));
-      if (group.some(tx => !index.has(tx.signature))) break;
+      if (group.some(tx => !index.has(tx.signature))) return {events, partial:true};
       group.sort((a,b) => index.get(a.signature)-index.get(b.signature));
     }
     for (const tx of group) {
       for (const event of tx.events) events.push({...event, time:tx.time, signature:tx.signature});
     }
   }
-  return events;
+  return {events, partial:false};
 }
 
 export function payableHistory(events) {

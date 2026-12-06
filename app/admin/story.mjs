@@ -6,22 +6,23 @@ const novemberSimulations = ["지급 가능일 전", "구버전 지급 지시", 
 
 const badge=(text,tone="")=>'<span class="pill '+tone+'">'+esc(text)+'</span>';
 const num=value=>'<td class="amount">'+money(value)+'</td>';
-const panel=(title,body,id="")=>'<section class="card" id="'+id+'"><div class="section-head"><h2>'+title+'</h2></div>'+body+'</section>';
+
 const table=(heads,rows)=>'<div class="table-wrap"><table><thead><tr>'+heads.map(([label,n])=>'<th'+(n?' class="amount"':'')+'>'+label+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
 const empty=(n,label)=>'<tr><td colspan="'+n+'" class="empty">'+label+'</td></tr>';
 
-export function renderStory(data, selected, activity) {
+export function renderStory(data, selected, activity, suffix="") {
+  const panel=(title,body,id)=>'<section class="card" id="'+id+suffix+'"><div class="section-head"><h2>'+title+'</h2></div>'+body+'</section>';
   if(!data.periods.length) return '<p class="empty">이 거래 쌍에는 등록된 정산 건이 없습니다.</p>';
   const s=data.periods.find(p=>p.period===selected) ?? data.periods[0];
   const blocked=s.instructions.filter(i=>i.result.kind==="bad");
-  const state=reconciliation(activity?.out,s.paid,s.notesPaid);
+  const state=reconciliation(activity?.out,s.paid,s.notesPaid,activity?.finalizedPaid);
   // These three simulations are documented for this specific public demo, without block times.
   const demo=data.cluster==="devnet" && data.pair==="DNcsTXfLsoHBHnTS2EE52U47XStosqK8AwKWxjyxvyYD" && s.period===202611;
   const evidence=blockedEvidence(activity,demo ? novemberSimulations : []);
   const signatureLink=row=>transactionLink(row.signature,data.cluster,data.localOrigin);
   const sources={
     chain:'체인 기록 <span class="evidence-signatures">'+evidence.records.map(signatureLink).join(" ")+'</span>',
-    simulation:'<a href="https://github.com/kimsabin725/third-ledger/blob/main/docs/devnet-watcher.md" target="_blank" rel="noreferrer">RPC 시뮬레이션 기록</a>',
+    simulation:'<a href="https://github.com/kimsabin725/third-ledger/blob/main/docs/devnet-watcher.md" target="_blank" rel="noreferrer">RPC 시뮬레이션 기록 · 거절 5건 중 지급 명령 3건</a>',
     none:'확인된 지급 거절 없음',
     unknown:activity?.error ? 'RPC 거래 기록 조회 실패' : activity ? '거래 이력 일부 미확인' : '거래 기록 조회 중'
   };
@@ -30,18 +31,19 @@ export function renderStory(data, selected, activity) {
   const focus = blocked[0];
   const focusReason = focus?.result.code === "InstructionVersionClosed"
     ? "옛 명세 v"+focus.version : focus?.result.reason;
-  const checkLabel = state === "match" ? "✓ 일치" : state === "mismatch" ? "불일치" : activity ? "자료 미확인" : "확인 중";
+  const checkLabel = state === "match" ? "✓ 일치" : state === "mismatch" ? "불일치" : state === "pending" ? "확정 대기" : activity ? "자료 미확인" : "확인 중";
   const checkTone = state === "match" ? "good" : state === "mismatch" ? "bad" : "";
   const metrics = `
     <div class="story-metrics">
       <article class="metric primary">
         <span>오늘 지급 가능액</span>
+        ${data.pauseUntil>data.now ? '<b class="pill bad">긴급 정지 중 · '+timeTag(data.pauseUntil)+'까지</b>' : ''}
         <strong>${money(s.today)} <small>USDC</small></strong>
         <em>${calc}${s.due > data.now ? " · 지급일 전" : ""}</em>
       </article>
       <article class="metric declines">
         <span>막힌 지급 시도 ${evidence.count == null ? "" : evidence.count+"건"+(evidence.partial?" 이상":"")}</span>
-        ${focus ? '<a class="blocked-link" href="#instructions">'+esc(focus.request)+' · '+money(focus.amount)+' USDC · '+esc(focusReason)+' → 거절</a>' : '<b>현재 차단된 지시 없음</b>'}
+        ${focus ? '<a class="blocked-link" href="#instructions'+suffix+'">'+esc(focus.request)+' · '+money(focus.amount)+' USDC · '+esc(focusReason)+' → 거절</a>' : '<b>현재 차단된 지시 없음</b>'}
         <em>${sources[evidence.source]}</em>
       </article>
       <article class="metric check">
@@ -82,7 +84,7 @@ export function renderStory(data, selected, activity) {
   return '<div class="story-heading"><h2>'+periodName(s.period)+'</h2>'+badge(s.version?'유효 명세 v'+s.version:'양사 서명 대기')+'</div>'+metrics+summary
     +panel("기간별 정산",periods,"periods")+panel("지급 지시",commands,"instructions")
     +panel("명세 버전",timeline+'<p class="meta">지급 가능일 '+timeTag(s.due)+' · 수취 계정 '+(s.payee?addressTag(s.payee,data.cluster):'대기')+'</p>',"versions")
-    +panel("지급 가능액 이력",historyTable,"payment-history")
+    +panel("지급 가능액 이력",(activity?.historyPartial?'<p class="meta">일부 이력 미확인 · 순서와 금액이 확인된 사건만 표시합니다.</p>':'')+historyTable,"payment-history")
     +panel("화물별 입금 <small>USDC</small>",cargo,"cargo")
     +panel("금고 및 판정 근거",'<details class="vault-details"><summary>'+vaultSummary+'</summary><dl class="breakdown">'+breakdown.map(([k,v,desc])=>'<div><dt>'+k+'</dt><dd>'+money(v)+' USDC</dd><dd class="explanation">'+desc+'</dd></div>').join("")+'</dl><p>금고 '+addressTag(data.vault,data.cluster)+' · 조회 시각 '+timeTag(data.now)+'</p>'
     +(data.pauseUntil>data.now?'<p>정지 종료 '+timeTag(data.pauseUntil)+'</p>':'')+'</details>',"proof");

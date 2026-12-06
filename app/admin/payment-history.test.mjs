@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { renderStory } from "./story.mjs";
 import { blockedEvidence } from "./display.mjs";
 import { orderEvents, payableHistory } from "../payment-history.mjs";
 
@@ -51,9 +52,20 @@ test("같은 슬롯은 블록 서명 순서와 명령 순서를 따르고 순서
   const batch = (slot,signature,kinds) => ({slot,time:slot,signature,events:kinds.map(kind => ({kind}))});
   const batches = [batch(3,"z",["hold"]),batch(2,"b",["pay","hold"]),batch(1,"o",["open_settlement"]),batch(2,"a",["sign_statement"])];
   const ordered = await orderEvents(batches, async slot => {assert.equal(slot,2);return ["a","b"];});
-  assert.deepEqual(ordered.map(e => [e.signature,e.kind]), [
+  assert.equal(ordered.partial,false);
+  assert.deepEqual(ordered.events.map(e => [e.signature,e.kind]), [
     ["o","open_settlement"],["a","sign_statement"],["b","pay"],["b","hold"],["z","hold"]
   ]);
   const partial = await orderEvents(batches, async () => ["b"]);
-  assert.deepEqual(partial.map(e => e.signature), ["o"]);
+  assert.equal(partial.partial,true);
+  assert.deepEqual(partial.events.map(e => e.signature), ["o"]);
+});
+
+test("정지 시각과 부분 이력 안내를 펼친 화면에 표시한다",() => {
+  const model = {pair:"pair",now:100,pauseUntil:200,balance:"0",identified:"0",committed:"0",collected:"0",unidentified:"0",
+    periods:[{period:202611,version:1,paid:"0",notesPaid:"0",approved:"5",held:"0",today:"5",instructions:[],notes:[],timeline:[]}]};
+  const html=renderStory(model,202611,{out:"0",complete:true,historyPartial:true});
+  assert.match(html,/오늘 지급 가능액<\/span>\s*<b[^>]*>긴급 정지 중/);
+  assert.match(html,/지급 가능액 이력<\/h2><\/div><p[^>]*>일부 이력 미확인/);
+  assert.doesNotMatch(renderStory({...model,now:201},202611,{out:"0",complete:true}),/긴급 정지 중|일부 이력 미확인/);
 });

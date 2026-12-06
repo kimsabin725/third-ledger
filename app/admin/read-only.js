@@ -1,29 +1,38 @@
-import { mountStory, installCopy } from "./story.mjs";
-import { clusterFor } from "../cluster.mjs";
-const story=document.querySelector("#story"),{load}=mountStory(story);
-const params=new URLSearchParams(location.search);
-document.querySelector("#pair").value=params.get("pair") ?? "";
+import { installCopy } from "./story.mjs";
+
+const story = document.querySelector("#story");
+const pairInput = document.querySelector("#pair");
+const params = new URLSearchParams(location.search);
 installCopy();
-async function showNetwork() {
+
+pairInput.form.addEventListener("submit", event => {
+  event.preventDefault();
+  params.set("pair",pairInput.value.trim());
+  location.search = params.toString();
+});
+story.addEventListener("click", event => {
+  const row = event.target.closest("[data-period]");
+  if (row) {
+    params.set("period",row.dataset.period);
+    location.search = params.toString();
+  }
+});
+
+async function refresh() {
+  let delay = 15000;
   try {
-    const {rpc}=await (await fetch("/admin/config")).json();
-    const response=await fetch(rpc,{method:"POST",headers:{"content-type":"application/json"},
-      body:JSON.stringify({jsonrpc:"2.0",id:1,method:"getGenesisHash"})});
-    const {result}=await response.json();
-    if(!result)throw Error();
-    const cluster=clusterFor(result,rpc);
-    document.querySelector("#network").textContent=cluster==="devnet"?"devnet 시연 금액: 기획안의 1 = 0.001 USDC":"Solana · "+cluster;
-  } catch {document.querySelector("#network").textContent="RPC 연결 실패";}
+    const response = await fetch(location.href);
+    if (!response.ok) throw new Error();
+    const page = new DOMParser().parseFromString(await response.text(),"text/html");
+    const next = page.querySelector("#story");
+    const expanded = new Set([...story.querySelectorAll("details[open]")].map(node => node.closest("section").id));
+    for (const node of next.querySelectorAll("details")) node.open = expanded.has(node.closest("section").id);
+    story.replaceChildren(...next.childNodes);
+    document.querySelector("#network").textContent = page.querySelector("#network").textContent;
+    delay = Number(next.dataset.refresh);
+  } catch {
+    document.querySelector("#network").textContent = "장부 새로고침 실패 · 다시 조회합니다.";
+  }
+  setTimeout(refresh,delay);
 }
-void showNetwork();
-async function refresh(background=false) {
-  const pair=params.get("pair");
-  if(!pair)return;
-  const period=new URLSearchParams(location.search).get("period")?.split(",")[0];
-  try {
-    const model=await load(pair,period,background);
-    document.querySelector("#network").textContent=model.cluster==="devnet"?"devnet 시연 금액: 기획안의 1 = 0.001 USDC":"Solana · "+model.cluster;
-    setTimeout(()=>refresh(true),model.cluster==="local"?3000:15000);
-  } catch {setTimeout(()=>refresh(true),15000);}
-}
-await refresh();
+if (params.get("pair")) setTimeout(refresh,Number(story.dataset.refresh));

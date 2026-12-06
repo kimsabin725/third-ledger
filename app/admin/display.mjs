@@ -15,7 +15,10 @@ export function resultBadge([text, kind]) {
   const reason = (match?.[1] ?? text).replace(/^거절: /, "");
   return { kind, label: ({ bad:"거절", done:"지급됨", ok:"지급 가능" })[kind] ?? reason, reason, code:match?.[2] ?? "" };
 }
-export function reconciliation(vault, paid, notes) {
+export function reconciliation(vault, paid, notes, finalizedPaid = paid) {
+  if (vault == null && finalizedPaid != null) return "unknown";
+  if (paid != null && notes != null && BigInt(paid) === BigInt(notes) &&
+      (finalizedPaid === null || BigInt(paid) !== BigInt(finalizedPaid))) return "pending";
   if ([vault,paid,notes].some(v=>v == null)) return "unknown";
   return BigInt(vault) === BigInt(paid) && BigInt(paid) === BigInt(notes) ? "match" : "mismatch";
 }

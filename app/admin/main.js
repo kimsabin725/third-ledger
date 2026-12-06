@@ -72,9 +72,14 @@ function showAlerts(rows) {
     item.className = "alert-row";
     const rule = element("span", row.rules?.map(r => r+" "+(({R1:"반복 거절",R2:"수취 주소 불일치",R3:"수취 계정 변경 제안",R4:"키 교체 제안",R5:"금고 직접 입금",R6:"업무 시간 외 고액 지시"})[r] ?? "")).join(" · ") || "실행 결과");
     rule.className = "counter";
-    const time = element("time", kst(Date.parse(row.time)/1000));
-    time.dateTime = row.time;
-    time.title = new Date(row.time).toISOString().replace("T"," ").slice(0,19)+" UTC";
+    const when = Date.parse(row.time);
+    const time = element("span", "시각 미확인");
+    if (Number.isFinite(when) && Number.isFinite(new Date(when + 9*3600000).getTime())) {
+      const stamp = element("time", kst(when/1000));
+      stamp.dateTime = new Date(when).toISOString();
+      stamp.title = stamp.dateTime.replace("T"," ").slice(0,19)+" UTC";
+      time.replaceChildren(stamp);
+    }
     const actions = { none: row.rules?.length ? "알림" : "추가 조치 없음", alert: "알림", pause: "자동 정지", cancel_payee: "수취 변경 취소", cancel_rotation: "키 교체 취소" };
     const action = element("span", actions[row.action] ?? row.action ?? "알림");
     action.className="pill "+(row.action==="pause"?"bad":"");
