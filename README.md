@@ -5,7 +5,7 @@ Busan Blockchain Hackathon 2026 Secure the Chain 트랙 출품작.
 ## 30초 요약
 
 - **한 문장:** 한 회사의 키가 모두 털려도, 상대 회사가 서명하지 않는 한 명세의 금액·수취 계정·버전은 바뀌지 않는다. 근거는 공격 테스트 T18·T19·T20·X01([`docs/attack-tests.md`](docs/attack-tests.md))이다.
-- **영상:** TODO(영상 링크)
+- **영상:** 장면 1 devnet 시연 영상(140초)을 만들어 제출물에 첨부했다.
 - **위협 모델:** 키마다 혼자 할 수 있는 최대 피해 — [`docs/threat-model.md`](docs/threat-model.md)
 - **devnet:** 업그레이드 권한을 없앤 프로그램 `BLVrLLxUTJPiJJtvHMp4FSrfXGrX3rrRk8Sd9HdMd9Rx`, 장면 1·2와 Squads 실행 트랜잭션 — [`docs/devnet.md`](docs/devnet.md)
 - **무작위 순서 테스트:** 명령 순서를 무작위로 섞어 장부 불변식을 확인한 결과 — [`docs/fuzz.md`](docs/fuzz.md)
