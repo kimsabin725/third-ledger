@@ -1,9 +1,12 @@
-import fs from "node:fs";
+import fs from "node:fs/promises";
+import { readOnlyPage } from "../read-only.mjs";
 import { RPC, idl, conn } from "../../scripts/read-client.mjs";
 import { alerts } from "../../watcher/alerts.mjs";
 
 const base = new URL("./", import.meta.url);
 const routes = new Map([
+  ["/", ["read-only.html", "text/html; charset=utf-8"]],
+  ["/admin/read-only.js", ["dist/read-only.js", "text/javascript; charset=utf-8"]],
   ["/admin", ["index.html", "text/html; charset=utf-8"]],
   ["/admin/settlements", ["index.html", "text/html; charset=utf-8"]],
   ["/admin/security", ["index.html", "text/html; charset=utf-8"]],
@@ -11,7 +14,7 @@ const routes = new Map([
   ["/admin/main.js", ["dist/main.js", "text/javascript; charset=utf-8"]]
 ]);
 
-export function serveAdmin(req, res, url) {
+export async function serveAdmin(req, res, url) {
   if (!["/admin/config", "/admin/alerts"].includes(url.pathname) && !routes.has(url.pathname)) return false;
   const rpc = new URL(RPC);
   const headers = {
@@ -27,13 +30,25 @@ export function serveAdmin(req, res, url) {
     res.writeHead(200, { ...headers, "content-type": "application/json" }).end(JSON.stringify({ rpc: RPC, idl }));
   } else {
     const [file, mime] = routes.get(url.pathname);
-    fs.readFile(new URL(file, base), (error, bytes) => {
-      res.writeHead(error ? 503 : 200, { ...headers, "content-type": error ? "text/plain; charset=utf-8" : mime })
-        .end(error ? "npm run admin:build 실행이 필요합니다." : file === "index.html"
-          ? bytes.toString("utf8").replaceAll("{{view}}", url.pathname === "/admin/security" ? "security" : "settlements")
-              .replaceAll("{{title}}", url.pathname === "/admin/security" ? "보안 콘솔" : "정산 콘솔")
-          : bytes);
-    });
+    try {
+      if (file==="index.html") await fs.access(new URL("dist/main.js",base));
+      const bytes = await fs.readFile(new URL(file,base));
+      let body = bytes;
+      if (file==="read-only.html") {
+        const hasBundle = await fs.access(new URL("dist/read-only.js",base)).then(() => true, error => {
+          if (error.code==="ENOENT") return false;
+          throw error;
+        });
+        body = await readOnlyPage(bytes.toString("utf8"),url.searchParams,hasBundle);
+      }
+      if (file==="index.html") body = bytes.toString("utf8")
+        .replaceAll("{{view}}",url.pathname==="/admin/security" ? "security" : "settlements")
+        .replaceAll("{{title}}",url.pathname==="/admin/security" ? "보안 콘솔" : "정산 콘솔");
+      res.writeHead(200,{...headers,"content-type":mime}).end(body);
+    } catch (error) {
+      res.writeHead(503,{...headers,"content-type":"text/plain; charset=utf-8"})
+        .end(error.code==="ENOENT" ? "저장소 루트에서 npm run admin:build 실행 후 새로고침하세요." : "화면 조회 실패 · 다시 조회하세요.");
+    }
   }
   return true;
 }
