@@ -4,17 +4,29 @@ Busan Blockchain Hackathon 2026 Secure the Chain 트랙 출품작.
 
 ## 30초 요약
 
-- **한 문장:** 한 회사의 키가 모두 털려도, 상대 회사가 서명하지 않는 한 명세의 금액·수취 계정·버전은 바뀌지 않는다. 근거는 공격 테스트 T18·T19·T20·X01([`docs/attack-tests.md`](docs/attack-tests.md))이다.
-- **피칭 영상:** https://youtu.be/SUuaZX2qYAk
-- **영상:** 장면 1 devnet 시연(3분 20초) — https://youtu.be/r9A_seG5-9A
-- **관리자 콘솔(설치 없이 바로 보기):** devnet 시연 거래 쌍을 브라우저에서 바로 읽는다.
+### 1. 문제
+
+- 송금 계좌 변경 사기: 거래처 메일을 해킹하거나 사칭해 "대금 계좌가 바뀌었다"고 알리고 제3의 계좌로 대금을 받아 가는, 무역 이메일 사기의 전형적인 수법이다([KOTRA 2024 무역사기 예방 및 대응 매뉴얼](https://dl.kotra.or.kr/pyxis-api/2/digital-files/e997765c-0d11-4a24-bb01-7839ce3dbc00)). 미국 FBI IC3 집계로 2025년 기업 이메일 침해(BEC) 피해액은 약 30억 달러다([ABA Banking Journal](https://bankingjournal.aba.com/2026/04/fbi-cybercrime-losses-increased-26-in-2025/)).
+- 사람에게 맡겨진 통제: 권고되는 대책은 결제 계좌 변경 절차를 미리 정해 두는 것이지만([무역금융보험연구 23권 1호, 2022](https://www.earticle.net/Article/A409474)), 지금 그 절차는 전화 확인 같은 사람의 습관에 맡겨져 있다. 한·일 포워더 정산에서도 담당자가 옛 명세를 보고 지급을 누르거나 송금 키가 새면 돈은 그대로 나간다.
+
+### 2. 솔루션
+
+- 한 문장: 한 회사의 키가 모두 털려도, 상대 회사가 서명하지 않는 한 명세의 금액·수취 계정·버전은 바뀌지 않는다. 근거는 공격 테스트 T18·T19·T20·X01([docs/attack-tests.md](docs/attack-tests.md))이다.
+- 어떻게: 두 회사가 서명한 정산 명세와 그에 묶인 지급 기록을 솔라나에 Third Ledger로 두고, 그 명세의 지급 가능액 안에서만 USDC가 나가게 한다. 수취 계정은 채권자 서명자 두 명과 대기 시간을 거쳐야 바뀌고(T11), 등록되지 않은 계정은 명세에 들어가지 못하며(T19), 송금 키가 털려도 등록된 계정 밖으로는 보낼 수 없다(T10).
+- 솔라나 위에서: 지급은 솔라나 USDC, 채무자 법인 지갑은 Squads v4 2-of-3 금고이고, devnet 프로그램 `BLVrLLxUTJPiJJtvHMp4FSrfXGrX3rrRk8Sd9HdMd9Rx`은 업그레이드 권한을 없애(`--final`) 배포 뒤 누구도 규칙을 바꿀 수 없다.
+- 위협 모델: 키마다 혼자 할 수 있는 최대 피해 — [docs/threat-model.md](docs/threat-model.md)
+
+### 3. 데모
+
+- 피칭 영상: https://youtu.be/SUuaZX2qYAk
+- 시연 영상: 장면 1 devnet 시연(3분 20초) — https://youtu.be/r9A_seG5-9A
+- 관리자 콘솔(설치 없이 바로 보기): devnet 시연 거래 쌍을 브라우저에서 바로 읽는다.
   - 정산 콘솔: https://kimsabin725.github.io/third-ledger/
   - 보안 콘솔: https://kimsabin725.github.io/third-ledger/security.html
-- **위협 모델:** 키마다 혼자 할 수 있는 최대 피해 — [`docs/threat-model.md`](docs/threat-model.md)
-- **devnet:** 업그레이드 권한을 없앤 프로그램 `BLVrLLxUTJPiJJtvHMp4FSrfXGrX3rrRk8Sd9HdMd9Rx`, 장면 1·2와 Squads 실행 트랜잭션 — [`docs/devnet.md`](docs/devnet.md)
-- **무작위 순서 테스트:** 명령 순서를 무작위로 섞어 장부 불변식을 확인한 결과 — [`docs/fuzz.md`](docs/fuzz.md)
+- devnet 기록: 장면 1·2와 Squads 실행 트랜잭션 — [docs/devnet.md](docs/devnet.md)
+- 무작위 순서 테스트: 명령 순서를 무작위로 섞어 장부 불변식을 확인한 결과 — [docs/fuzz.md](docs/fuzz.md)
 
-두 회사가 서명한 정산 명세와 그에 묶인 지급 기록을 솔라나에 Third Ledger로 두고, 그 명세의 지급 가능액 안에서만 USDC가 나가게 하는 프로그램이다. 담당자가 옛 명세를 보고 지급을 누르거나 송금 키가 새도, 오늘 보낼 수 있는 금액은 현재 명세가 정한다.
+자세한 문서:
 
 - 기획안 최신판: [`docs/기획안.md`](docs/기획안.md) (원본: `history/04_보완본_김사빈_v3.docx`)
 - 누가 무엇을 어떤 과정으로 주고받았는지: [`history/PROCESS.md`](history/PROCESS.md)
