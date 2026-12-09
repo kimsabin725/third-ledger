@@ -5,6 +5,7 @@ Busan Blockchain Hackathon 2026 Secure the Chain 트랙 출품작.
 ## 30초 요약
 
 - **한 문장:** 한 회사의 키가 모두 털려도, 상대 회사가 서명하지 않는 한 명세의 금액·수취 계정·버전은 바뀌지 않는다. 근거는 공격 테스트 T18·T19·T20·X01([`docs/attack-tests.md`](docs/attack-tests.md))이다.
+- **피칭 영상:** https://youtu.be/SUuaZX2qYAk
 - **영상:** 장면 1 devnet 시연(3분 20초) — https://youtu.be/r9A_seG5-9A
 - **관리자 콘솔(설치 없이 바로 보기):** devnet 시연 거래 쌍을 브라우저에서 바로 읽는다.
   - 정산 콘솔: https://kimsabin725.github.io/third-ledger/
