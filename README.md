@@ -1,4 +1,4 @@
-# 세 번째 장부: 한일 포워더 USDC 정산 지급 통제
+# Third Ledger : 한일 포워더 USDC 정산 지급 통제
 
 Busan Blockchain Hackathon 2026 Secure the Chain 트랙 출품작.
 
