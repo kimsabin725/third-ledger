@@ -7,7 +7,8 @@
     "test": "cargo test",
     "scene1": "node scripts/scene1.mjs",
     "scene2": "node scripts/scene2.mjs",
-    "admin:build": "esbuild app/admin/main.js app/admin/read-only.js --bundle --format=esm --define:process.env.ANCHOR_BROWSER=true --inject:app/admin/buffer.mjs --outdir=app/admin/dist"
+    "admin:build": "esbuild app/admin/main.js app/admin/read-only.js --bundle --format=esm --define:process.env.ANCHOR_BROWSER=true --inject:app/admin/buffer.mjs --outdir=app/admin/dist",
+    "pages:build": "node scripts/build-pages.mjs"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.2",

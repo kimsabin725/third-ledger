@@ -8,6 +8,14 @@ npm run admin:build
 node app/server.mjs
 ```
 
+## 공개 페이지 (GitHub Pages)
+
+https://kimsabin725.github.io/third-ledger/ 에서 설치 없이 정산 콘솔을 연다. 주소에 거래 쌍이 없으면 시연 거래 쌍을 연다. 보안 콘솔은 `security.html`이다. `main`에 푸시하면 `.github/workflows/pages.yml`이 `npm run pages:build`로 `site/`를 만들어 배포한다.
+
+서버 없이 돌도록 장부 조회(`app/ledger-data.mjs`)를 브라우저 번들에 넣고, devnet 공개 RPC(`https://api.devnet.solana.com`)를 브라우저에서 직접 읽는다. 공개 RPC가 429를 돌려주면 재시도하므로 처음 표시까지 몇십 초 걸릴 수 있다. 감시자 사건 기록은 운영자 쪽 로그를 읽는 기능이라 공개 페이지에서는 표시하지 않는다. 읽기 전용 장부(`/`)는 서버가 HTML을 만드는 화면이라 공개 페이지에 넣지 않았다. 지갑 서명 기능은 로컬 콘솔과 같다.
+
+로컬에서 확인하려면 `npm run pages:build` 뒤 `site/`를 아무 정적 서버로 띄운다.
+
 ## Devnet 시연 화면
 
 ```sh

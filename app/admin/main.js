@@ -15,10 +15,11 @@ const securityView = document.body.dataset.console === "security";
 const story = mountStory(el("story"));
 installCopy();
 const securityActions = new Set(["pause","extend_pause","resume","propose_payee","cancel_payee","propose_rotation","confirm_rotation","cancel_rotation"]);
+// Keep the hrefs from the page so the static build can use relative files.
+const consoleHrefs = { settlementLink: el("settlementLink").getAttribute("href"), securityLink: el("securityLink").getAttribute("href") };
 function workspaceLinks(address) {
   const query = address ? "?" + new URLSearchParams({pair:address}) : "";
-  el("settlementLink").href = "/admin/settlements" + query;
-  el("securityLink").href = "/admin/security" + query;
+  for (const [id, href] of Object.entries(consoleHrefs)) el(id).href = href + query;
 }
 el(securityView ? "securityLink" : "settlementLink").setAttribute("aria-current","page");
 const config = await fetch("/admin/config").then(response=>{
@@ -125,7 +126,10 @@ async function load() {
     try {
       const response=await fetch("/admin/alerts?pair="+encodeURIComponent(pairAddress));
       if(!response.ok)throw Error();
-      showAlerts(await response.json());
+      const rows=await response.json();
+      // The static build has no watcher log and answers null.
+      if(rows===null){el("alertCount").textContent=el("securityAlertCount").textContent="공개 페이지 미표시";el("alerts").textContent="";}
+      else showAlerts(rows);
     } catch {
       el("alerts").textContent="RPC 또는 감시자 기록 조회 실패 · 상태를 다시 조회하세요.";
       el("securityAlertCount").textContent="조회 실패";
